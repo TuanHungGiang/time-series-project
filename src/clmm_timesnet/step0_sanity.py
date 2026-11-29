@@ -7,6 +7,9 @@
 0b  (``pca``, CPU): audit the HellBridge PCA-SPE recall drop. Per mask it reports the
     healthy score level, the fill value, the share of residual energy carried by the
     removed axes, and an observed-axes-only SPE variant under both threshold policies.
+0c  (``retrain``, GPU): retrain the HellBridge CLMM on the sensors a mask retains and
+    compare it, mask by mask, with the all-sensor model scored under that mask. The
+    retrained model is a reference for this model class, not a bound on information.
 
 Both subcommands only read the healthy development split for thresholds. No
 detector, threshold or variant is chosen from test windows.
@@ -187,6 +190,168 @@ def whitening_main(cli):
             pd.DataFrame(checks).to_csv(out / "empty_mask_checks.csv", index=False)
     print(pd.DataFrame(checks).round(4).to_string(index=False), flush=True)
     print(f"STEP0A_COMPLETE {out}", flush=True)
+
+
+# ---------------------------------------------------------------- 0c: retrain on the retained sensors
+
+HELL_GROUP = "P2_NM_Z"
+RETRAIN_METHODS = ("timesnet_native", "adapter_mse", *WHITENED_HEADS)
+# Fixed before the run. share = (retrained - masked) / (clean - masked), mean over masks.
+RETRAIN_RULE = dict(primary_method=WHITENED_HEADS[1], primary_rate=0.50,
+                    method_direction_if_share_ge=0.50, limits_direction_if_share_le=0.20)
+
+
+def hellbridge_development(h5, out):
+    """The windows and healthy development split of mask_pair_block.run_hellbridge."""
+    from .data.hellbridge import development_split
+    from .data.prepare_hellbridge import main as prepare_hellbridge
+    from .timesnet_native_1024 import load_hellbridge
+
+    split = out / "split"
+    prepare_hellbridge(["--h5", str(h5), "--output-dir", str(split), "--profile", "svendsen2022",
+                        "--regime", HELL_GROUP, "--seed", "20261113", "--strict-paper-counts"])
+    manifest = pd.read_csv(split / "sample_manifest.csv").sort_values(["record_id", "start"]).reset_index(drop=True)
+    fit, cal, test = development_split(manifest)
+    fit_blocks = fit.reshape(-1, 6)
+    ref, fit = fit_blocks[:, -1], fit_blocks[:, :-1].ravel()
+    return manifest, load_hellbridge(h5, manifest), fit, ref, cal, test
+
+
+def retained_mask(channels, rate, rep):
+    from .mask_pair_block import cases
+
+    condition = f"sensor_{rate:.2f}"
+    for name, replicate, kept in cases(channels, HELL_GROUP, [rep]):
+        if name == condition and replicate == rep:
+            return kept
+    raise ValueError(f"No mask for rate={rate} replicate={rep}")
+
+
+def run_retrained(data, kept, out, device, seed):
+    """Train every CLMM part on the retained sensors only, then score with no missing sensor."""
+    from .hellbridge_spectral_kaggle import scoring_methods
+    from .mask_pair_block import evaluate, save_cases
+
+    manifest, raw, fit, ref, cal, test = data
+    audit, _ = whitening_classes()
+    sub = np.flatnonzero(kept)
+    args = argparse.Namespace(hell_h5=None, seed=seed, epochs=5, adapter_epochs=8, batch_size=8, strength=.50,
+                              gain_weight=.25, replicates=(), layer_probe=False, train_log=[], reference_log=[],
+                              segment_consensus=True, residual_whitening=True)
+    fits = [dict(group=HELL_GROUP, seed=seed, channels=[f"AL{i + 1:02d}/z" for i in sub],
+                 fit_windows=len(fit), reference_windows=len(ref),
+                 fit_ids=manifest.loc[fit].sample_id.to_list(), reference_ids=manifest.loc[ref].sample_id.to_list())]
+    block = audit(raw[fit][:, sub], raw[ref][:, sub], seed, args, device, HELL_GROUP)
+    rows, masks = [], []
+    for role, ids in (("val", cal), ("test", test)):
+        save_cases(block, raw[ids][:, sub], manifest.loc[ids].assign(split=role), HELL_GROUP, args, rows, masks,
+                   HELL_GROUP, clean_only=True)
+    return evaluate("HellBridge", rows, masks, fits, out, methods=scoring_methods(True, True))
+
+
+def check_full_run(full_dir, data, rates, reps):
+    """The comparator must use the same development windows and masks as the retrained models."""
+    manifest, raw, fit, ref, _, _ = data
+    groups = json.loads((full_dir / "fit_groups.json").read_text(encoding="utf-8"))[0]
+    if groups["fit_ids"] != manifest.loc[fit].sample_id.to_list() or \
+            groups["reference_ids"] != manifest.loc[ref].sample_id.to_list():
+        raise RuntimeError("Full-sensor run used different development windows")
+    saved = pd.read_csv(full_dir / "masks.csv")
+    for rate in rates:
+        for rep in reps:
+            kept = retained_mask(raw.shape[1], rate, rep)
+            listed = set(saved.loc[saved.condition.eq(f"sensor_{rate:.2f}") & saved.replicate.eq(rep)].kept_indices)
+            if listed != {" ".join(map(str, np.flatnonzero(kept)))}:
+                raise RuntimeError(f"Mask mismatch for rate={rate} replicate={rep}")
+
+
+def retrain_tables(full, retrained, seed):
+    """Pair each retrained model with the full-sensor model under the same mask."""
+    keep = ["method", "auc", "recall_low_fpr", "recall", "fpr"]
+    policy = full.policy.eq("masked_q90") & full.method.isin(RETRAIN_METHODS)
+    clean = full.loc[policy & full.condition.eq("clean")].set_index("method")
+    rows = []
+    for (rate, rep), table in retrained.items():
+        new = table.loc[table.policy.eq("masked_q90") & table.method.isin(RETRAIN_METHODS), keep].set_index("method")
+        old = full.loc[policy & full.condition.eq(f"sensor_{rate:.2f}") & full.replicate.eq(rep), keep].set_index("method")
+        for method in RETRAIN_METHODS:
+            row = dict(seed=seed, rate=rate, replicate=rep, method=method)
+            for field in keep[1:]:
+                row[f"{field}_clean"] = clean.loc[method, field]
+                row[f"{field}_masked"] = old.loc[method, field]
+                row[f"{field}_retrained"] = new.loc[method, field]
+            row["delta_auc_retrained_minus_masked"] = row["auc_retrained"] - row["auc_masked"]
+            lost = row["auc_clean"] - row["auc_masked"]
+            row["recovered_share"] = row["delta_auc_retrained_minus_masked"] / lost if abs(lost) > 1e-9 else np.nan
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def retrain_main(cli):
+    import torch
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device.type != "cuda" and not cli.allow_cpu:
+        raise RuntimeError("Enable a GPU accelerator, or pass --allow-cpu for a slow run")
+    torch.set_num_threads(2)
+    out = cli.out
+    write_provenance(
+        out, step="0c", seeds=cli.seeds, rates=cli.rates, replicates=cli.replicates, device=str(device),
+        question="How much AUC lost under sensor loss returns when CLMM is retrained on the retained sensors?",
+        comparator="model trained on all 40 sensors, scored under the same mask (0a code, masked heads unchanged)",
+        candidate="detector, adapter, references and whitening refitted on the retained sensors, scored with no missing sensor",
+        split="unchanged: 50 healthy fit, 10 reference, 20 healthy calibration, 80 healthy and 640 damaged test windows",
+        thresholds="masked_q90 on the 20 healthy calibration windows of the same mask; recall_low_fpr is a test-ROC diagnostic",
+        decision_rule=RETRAIN_RULE,
+    )
+    pairs = []
+    data = None
+    for seed in cli.seeds:
+        full_dir = out / f"seed_{seed}" / "full"
+        if (full_dir / "metrics_by_mask.csv").is_file():
+            print(f"Reusing {full_dir}", flush=True)
+            full = pd.read_csv(full_dir / "metrics_by_mask.csv")
+        else:
+            full_dir.mkdir(parents=True, exist_ok=True)
+            print(f"=== 0c full-sensor HellBridge seed={seed} ===", flush=True)
+            full = run_whitening_hellbridge(cli.hell_h5, full_dir, device, seed)
+        if data is None:
+            data = hellbridge_development(cli.hell_h5, out)
+        check_full_run(full_dir, data, cli.rates, cli.replicates)
+        retrained = {}
+        for rate in cli.rates:
+            for rep in cli.replicates:
+                target = out / f"seed_{seed}" / f"retrained_{rate:.2f}_r{rep}"
+                if (target / "metrics_by_mask.csv").is_file():
+                    print(f"Reusing {target}", flush=True)
+                    retrained[rate, rep] = pd.read_csv(target / "metrics_by_mask.csv")
+                    continue
+                kept = retained_mask(data[1].shape[1], rate, rep)
+                print(f"=== 0c retrain seed={seed} rate={rate:.2f} replicate={rep} sensors={int(kept.sum())} ===",
+                      flush=True)
+                target.mkdir(parents=True, exist_ok=True)
+                retrained[rate, rep] = run_retrained(data, kept, target, device, seed)
+                torch.cuda.empty_cache()
+        pairs.append(retrain_tables(full, retrained, seed))
+        paired = pd.concat(pairs, ignore_index=True)
+        paired.to_csv(out / "retrain_vs_masked_by_mask.csv", index=False)
+    fields = ["auc_clean", "auc_masked", "auc_retrained", "delta_auc_retrained_minus_masked", "recovered_share",
+              "recall_masked", "recall_retrained", "fpr_masked", "fpr_retrained"]
+    summary = paired.groupby(["rate", "method"])[fields].mean()
+    summary["delta_min"] = paired.groupby(["rate", "method"]).delta_auc_retrained_minus_masked.min()
+    summary["delta_max"] = paired.groupby(["rate", "method"]).delta_auc_retrained_minus_masked.max()
+    summary["masks"] = paired.groupby(["rate", "method"]).size()
+    summary = summary.reset_index()
+    summary.to_csv(out / "retrain_summary.csv", index=False)
+    print(summary.round(4).to_string(index=False), flush=True)
+    primary = summary.loc[summary.rate.eq(RETRAIN_RULE["primary_rate"])
+                          & summary.method.eq(RETRAIN_RULE["primary_method"]), "recovered_share"]
+    if len(primary):
+        share = float(primary.iloc[0])
+        verdict = ("method" if share >= RETRAIN_RULE["method_direction_if_share_ge"] else
+                   "limits" if share <= RETRAIN_RULE["limits_direction_if_share_le"] else "ambiguous")
+        print(f"Pre-registered rule: recovered share {share:.3f} at {RETRAIN_RULE['primary_rate']:.0%} -> {verdict}")
+    print(f"STEP0C_COMPLETE {out}", flush=True)
 
 
 # ---------------------------------------------------------------- 0b: PCA-SPE fill audit
@@ -431,8 +596,17 @@ def main(argv=None):
     report = commands.add_parser("report", help="Whitened vs diagonal gap by loss level, from 0a outputs")
     report.add_argument("inputs", type=Path, nargs="+", help="Folders searched for auc_by_condition.csv")
     report.add_argument("--out", type=Path, default=Path("/kaggle/working/step0_sanity/robustness_report"))
+    retrain = commands.add_parser("retrain", help="0c: HellBridge CLMM retrained on the retained sensors (GPU)")
+    retrain.add_argument("--hell-h5", type=Path,
+                         default=Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5"))
+    retrain.add_argument("--out", type=Path, default=Path("/kaggle/working/step0_sanity/retrain_hell"))
+    retrain.add_argument("--seeds", type=int, nargs="+", default=[20270905])
+    retrain.add_argument("--rates", type=float, nargs="+", default=[0.50, 0.30])
+    retrain.add_argument("--replicates", type=int, nargs="+", default=[300, 301, 302, 303, 304])
+    retrain.add_argument("--allow-cpu", action="store_true")
     cli = parser.parse_args(argv)
-    {"whitening": whitening_main, "pca": pca_main, "report": report_main}[cli.command](cli)
+    {"whitening": whitening_main, "pca": pca_main, "report": report_main,
+     "retrain": retrain_main}[cli.command](cli)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a step-0 HellBridge check that retrains CLMM on the sensors each mask retains and compares it with the all-sensor model under that mask.
+
 - Add a step-0 robustness report that separates a general whitened-head advantage from robustness to sensor loss.
 
 - Add step-0 sanity checks: CLMM diagonal and whitened residual heads scored with an empty mask, and a HellBridge PCA-SPE fill-value and sensor-dominance audit.

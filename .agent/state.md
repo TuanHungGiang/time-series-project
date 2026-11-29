@@ -2,13 +2,15 @@
 
 Step 0 of the mask-robust scoring plan is in `src/clmm_timesnet/step0_sanity.py`. The `whitening` subcommand fits the CLMM residual metric for the empty mask as well, because the existing diagonal and whitened heads fall back to the adapter-MSE score when no sensor is missing. Masked conditions are unchanged. The `pca` subcommand audits the HellBridge PCA-SPE recall drop. It reports, per mask, healthy score level, fill values, the residual share of the removed axes, sensor dominance, and an observed-axes-only variant. Real-data results are pending.
 
+The `retrain` subcommand (step 0c) retrains every CLMM part on the HellBridge sensors a mask retains, for masks 300-304 at 50% and 30% loss, and pairs it with the 40-sensor model scored under that mask. The decision rule is fixed in its protocol file before the run. Real-data results are pending.
+
 The PCA-SPE visual report reuses both bridge benchmarks and isolates the mechanics of Z24 rank reversals. It adds a common-versus-independent mask experiment with a shared sensor pool, single-location removals, and waveform and residual attribution for sites 431 and 441.
 
 The Z24 Welch power ablation reuses the original bands, windows, splits and masks. It compares centered spectral shape, absolute log-band power, power level alone and time-domain controls. Matched validation AUC is reported separately from test metrics. See `experiments/pca_sensor_loss_1024/notes.md`.
 
 The Z24 spectral follow-up compares native time-domain inputs against 32 Welch bands between 0.5 and 30 Hz with the same observed-channel PCA-SPE scorer. It retains the original splits and sensor mask schedules, and reports paired AUC differences and changes relative to the clean AUC gap. Real-data results are pending. See `experiments/pca_sensor_loss_1024/notes.md`.
 
-The PCA-SPE follow-up compares zero-filled scoring, projection from observed channels, and healthy-only PCA refitted on each retained subset. It preserves the original two-bridge split and mask schedules, and reports paired AUC changes overall and by damage state. New two-bridge results are pending. See `experiments/pca_sensor_loss_1024/notes.md`.
+The PCA-SPE follow-up compares zero-filled scoring, projection from observed channels, and healthy-only PCA refitted on each retained subset. It preserves the original two-bridge split and mask schedules, and reports paired AUC changes overall and by damage state. The completed run (30 masks per level) gave Z24 AUC for zero fill, observed projection and refit of 0.8396/0.8329/0.8329 at 10%, 0.8176/0.8056/0.8056 at 30%, 0.7772/0.7614/0.7614 at 50%, 0.6882/0.7286/0.7286 at 70% and 0.5311/0.6611/0.6611 at 90%, from 0.8505 clean. HellBridge gave 0.5826/0.5882/0.5882, 0.5766/0.5929/0.5928, 0.5608/0.5885/0.5885, 0.5294/0.5692/0.5690 and 0.5041/0.5528/0.5530, from 0.5862 clean. On Z24 the refit is below zero fill up to 50% loss, so it is not an upper bound for PCA-SPE. See `experiments/pca_sensor_loss_1024/notes.md`.
 
 The full-response 1,024-point PCA-SPE run evaluates Z24 and HellBridge with thirty nested mask orders at each of 10%, 30%, 50%, 70%, and 90% whole-device loss. A companion diagnostic reconstructs healthy–damage pair rank changes and decomposes alarm changes from saved scores under the frozen and recalibrated thresholds. Commands are in `experiments/pca_sensor_loss_1024/notes.md`.
 
