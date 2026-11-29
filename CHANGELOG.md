@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add step-0 sanity checks: CLMM diagonal and whitened residual heads scored with an empty mask, and a HellBridge PCA-SPE fill-value and sensor-dominance audit.
+
 - Add an eight-figure PCA-SPE sensor-loss report with Z24 single-location and matched-mask audits.
 
 - Isolate mean Welch log power in the locked Z24 sensor-loss protocol and export matched validation and test AUC.

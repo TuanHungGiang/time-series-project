@@ -1,5 +1,7 @@
 # Current research state
 
+Step 0 of the mask-robust scoring plan is in `src/clmm_timesnet/step0_sanity.py`. The `whitening` subcommand fits the CLMM residual metric for the empty mask as well, because the existing diagonal and whitened heads fall back to the adapter-MSE score when no sensor is missing. Masked conditions are unchanged. The `pca` subcommand audits the HellBridge PCA-SPE recall drop. It reports, per mask, healthy score level, fill values, the residual share of the removed axes, sensor dominance, and an observed-axes-only variant. Real-data results are pending.
+
 The PCA-SPE visual report reuses both bridge benchmarks and isolates the mechanics of Z24 rank reversals. It adds a common-versus-independent mask experiment with a shared sensor pool, single-location removals, and waveform and residual attribution for sites 431 and 441.
 
 The Z24 Welch power ablation reuses the original bands, windows, splits and masks. It compares centered spectral shape, absolute log-band power, power level alone and time-domain controls. Matched validation AUC is reported separately from test metrics. See `experiments/pca_sensor_loss_1024/notes.md`.
