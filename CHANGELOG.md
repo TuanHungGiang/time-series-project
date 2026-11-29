@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a step-0 robustness report that separates a general whitened-head advantage from robustness to sensor loss.
+
 - Add step-0 sanity checks: CLMM diagonal and whitened residual heads scored with an empty mask, and a HellBridge PCA-SPE fill-value and sensor-dominance audit.
 
 - Add an eight-figure PCA-SPE sensor-loss report with Z24 single-location and matched-mask audits.

@@ -366,6 +366,50 @@ def pca_main(cli):
     print(f"STEP0B_COMPLETE {out}", flush=True)
 
 
+# ---------------------------------------------------------------- 0a follow-up: robustness report
+
+def robustness_tables(auc):
+    """Separate a general head advantage from robustness to sensor loss.
+
+    ``auc`` is the long ``auc_by_condition.csv`` table. For each dataset, seed and
+    condition it returns every head's AUC change from its own clean AUC, and the
+    whitened-minus-diagonal gap with its change from the clean gap. A gap that stays
+    constant under loss is a general scoring advantage, not loss robustness.
+    """
+    wide = auc.pivot_table(index=["dataset", "seed", "condition"], columns="method", values="mean")
+    clean = wide.xs("clean", level="condition")
+    delta = wide - clean.reindex(wide.index.droplevel("condition")).to_numpy()
+    diagonal, whitened = WHITENED_HEADS
+    by_seed = pd.concat([wide.add_prefix("auc_"), delta.add_prefix("delta_vs_clean_")], axis=1)
+    by_seed["gap_whitened_minus_diagonal"] = wide[whitened] - wide[diagonal]
+    by_seed["gap_change_vs_clean"] = delta[whitened] - delta[diagonal]
+    by_seed = by_seed.reset_index()
+    numeric = [c for c in by_seed if c not in ("dataset", "seed", "condition")]
+    summary = by_seed.groupby(["dataset", "condition"])[numeric].agg(["mean", "min", "max"])
+    summary.columns = [f"{metric}_{stat}" for metric, stat in summary.columns]
+    summary.insert(0, "seeds", by_seed.groupby(["dataset", "condition"]).seed.nunique())
+    return by_seed, summary.reset_index()
+
+
+def report_main(cli):
+    files = [path for root in cli.inputs for path in sorted(Path(root).rglob("auc_by_condition.csv"))]
+    if not files:
+        raise FileNotFoundError(f"No auc_by_condition.csv under {cli.inputs}")
+    auc = pd.concat([pd.read_csv(path) for path in files]).drop_duplicates(["dataset", "seed", "condition", "method"])
+    by_seed, summary = robustness_tables(auc)
+    cli.out.mkdir(parents=True, exist_ok=True)
+    by_seed.to_csv(cli.out / "robustness_by_seed.csv", index=False)
+    summary.to_csv(cli.out / "robustness_summary.csv", index=False)
+    (cli.out / "git_commit.txt").write_text(git_commit() + "\n", encoding="utf-8")
+    show = ["dataset", "condition", "seeds", f"auc_{WHITENED_HEADS[1]}_mean", f"auc_{WHITENED_HEADS[0]}_mean",
+            "gap_whitened_minus_diagonal_mean", "gap_whitened_minus_diagonal_min", "gap_whitened_minus_diagonal_max",
+            "gap_change_vs_clean_mean", "gap_change_vs_clean_min", "gap_change_vs_clean_max"]
+    print("Inputs:", *files, sep="\n  ")
+    print(summary[show].round(4).to_string(index=False))
+    print("gap_change_vs_clean > 0 means whitening loses less AUC than the diagonal head under that loss.")
+    print(f"STEP0_REPORT_COMPLETE {cli.out}", flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -384,8 +428,11 @@ def main(argv=None):
                      default=Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5"))
     pca.add_argument("--out", type=Path, default=Path("/kaggle/working/step0_sanity/pca_hellbridge"))
     pca.add_argument("--threads", type=int, default=4)
+    report = commands.add_parser("report", help="Whitened vs diagonal gap by loss level, from 0a outputs")
+    report.add_argument("inputs", type=Path, nargs="+", help="Folders searched for auc_by_condition.csv")
+    report.add_argument("--out", type=Path, default=Path("/kaggle/working/step0_sanity/robustness_report"))
     cli = parser.parse_args(argv)
-    (whitening_main if cli.command == "whitening" else pca_main)(cli)
+    {"whitening": whitening_main, "pca": pca_main, "report": report_main}[cli.command](cli)
 
 
 if __name__ == "__main__":
