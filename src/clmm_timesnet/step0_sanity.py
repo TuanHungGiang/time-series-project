@@ -287,6 +287,73 @@ def retrain_tables(full, retrained, seed):
     return pd.DataFrame(rows)
 
 
+def verdict(share):
+    return ("method" if share >= RETRAIN_RULE["method_direction_if_share_ge"] else
+            "limits" if share <= RETRAIN_RULE["limits_direction_if_share_le"] else "ambiguous")
+
+
+def retrain_summary(paired, out):
+    """Summaries over seeds and masks.
+
+    ``recovered_share`` in the by-mask table is a per-mask ratio and was averaged in the
+    pre-registered rule. A mask whose loss is near zero or negative makes that mean
+    meaningless, so the pre-registered verdict is printed but labelled invalid. The post-hoc
+    statistic, added after the first results were seen, is the ratio of mean recovered AUC to
+    mean lost AUC. Both are kept in the output.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    keys = ["rate", "method"]
+    fields = ["auc_clean", "auc_masked", "auc_retrained", "delta_auc_retrained_minus_masked",
+              "recall_masked", "recall_retrained", "fpr_masked", "fpr_retrained"]
+    group = paired.groupby(keys)
+    summary = group[fields].mean()
+    summary["preregistered_mean_of_ratios"] = group.recovered_share.mean()
+    summary["posthoc_ratio_of_means"] = summary.delta_auc_retrained_minus_masked / (summary.auc_clean - summary.auc_masked)
+    summary["delta_min"] = group.delta_auc_retrained_minus_masked.min()
+    summary["delta_max"] = group.delta_auc_retrained_minus_masked.max()
+    summary["positive_pairs"] = group.delta_auc_retrained_minus_masked.apply(lambda d: int((d > 0).sum()))
+    summary["pairs"] = group.size()
+    summary["seeds"] = group.seed.nunique()
+    summary = summary.reset_index()
+    summary.to_csv(out / "retrain_summary.csv", index=False)
+    # Seed-averaged view per mask separates subset effects from training noise.
+    by_mask = paired.groupby([*keys, "replicate"])[["auc_clean", "auc_masked", "auc_retrained",
+                                                    "delta_auc_retrained_minus_masked"]].agg(["mean", "min", "max"])
+    by_mask.columns = ["_".join(c) for c in by_mask.columns]
+    by_mask["seeds"] = paired.groupby([*keys, "replicate"]).seed.nunique()
+    by_mask = by_mask.reset_index()
+    by_mask.to_csv(out / "retrain_by_mask_over_seeds.csv", index=False)
+    show = ["rate", "method", "auc_clean", "auc_masked", "auc_retrained", "delta_auc_retrained_minus_masked",
+            "posthoc_ratio_of_means", "delta_min", "delta_max", "positive_pairs", "pairs", "seeds"]
+    print(summary[show].round(4).to_string(index=False), flush=True)
+    primary = by_mask.method.eq(RETRAIN_RULE["primary_method"]) & by_mask.rate.eq(RETRAIN_RULE["primary_rate"])
+    print(by_mask.loc[primary].round(4).to_string(index=False), flush=True)
+    row = summary.loc[summary.rate.eq(RETRAIN_RULE["primary_rate"]) & summary.method.eq(RETRAIN_RULE["primary_method"])]
+    if len(row):
+        old, new = float(row.preregistered_mean_of_ratios.iloc[0]), float(row.posthoc_ratio_of_means.iloc[0])
+        print(f"Pre-registered rule (INVALID statistic, mean of per-mask ratios): {old:.3f} -> {verdict(old)}")
+        print(f"Post-hoc ratio of means: {new:.3f} -> {verdict(new)}")
+    return summary
+
+
+def retrain_report_main(cli):
+    files = sorted({f.resolve() for root in cli.inputs for f in root.rglob("retrain_vs_masked_by_mask.csv")
+                    if cli.out.resolve() not in f.resolve().parents})
+    if not files:
+        raise FileNotFoundError("No retrain_vs_masked_by_mask.csv under the inputs")
+    paired = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    key = ["seed", "rate", "replicate", "method"]
+    if paired.duplicated(key).any():
+        paired = paired.drop_duplicates(key)
+        print("Dropped duplicate seed/rate/mask rows found in several inputs.")
+    print("Inputs:", *files, sep="\n  ")
+    cli.out.mkdir(parents=True, exist_ok=True)
+    paired.to_csv(cli.out / "retrain_vs_masked_by_mask.csv", index=False)
+    (cli.out / "git_commit.txt").write_text(git_commit() + "\n", encoding="utf-8")
+    retrain_summary(paired, cli.out)
+    print(f"STEP0C_REPORT_COMPLETE {cli.out}", flush=True)
+
+
 def retrain_main(cli):
     import torch
 
@@ -335,22 +402,7 @@ def retrain_main(cli):
         pairs.append(retrain_tables(full, retrained, seed))
         paired = pd.concat(pairs, ignore_index=True)
         paired.to_csv(out / "retrain_vs_masked_by_mask.csv", index=False)
-    fields = ["auc_clean", "auc_masked", "auc_retrained", "delta_auc_retrained_minus_masked", "recovered_share",
-              "recall_masked", "recall_retrained", "fpr_masked", "fpr_retrained"]
-    summary = paired.groupby(["rate", "method"])[fields].mean()
-    summary["delta_min"] = paired.groupby(["rate", "method"]).delta_auc_retrained_minus_masked.min()
-    summary["delta_max"] = paired.groupby(["rate", "method"]).delta_auc_retrained_minus_masked.max()
-    summary["masks"] = paired.groupby(["rate", "method"]).size()
-    summary = summary.reset_index()
-    summary.to_csv(out / "retrain_summary.csv", index=False)
-    print(summary.round(4).to_string(index=False), flush=True)
-    primary = summary.loc[summary.rate.eq(RETRAIN_RULE["primary_rate"])
-                          & summary.method.eq(RETRAIN_RULE["primary_method"]), "recovered_share"]
-    if len(primary):
-        share = float(primary.iloc[0])
-        verdict = ("method" if share >= RETRAIN_RULE["method_direction_if_share_ge"] else
-                   "limits" if share <= RETRAIN_RULE["limits_direction_if_share_le"] else "ambiguous")
-        print(f"Pre-registered rule: recovered share {share:.3f} at {RETRAIN_RULE['primary_rate']:.0%} -> {verdict}")
+    retrain_summary(paired, out)
     print(f"STEP0C_COMPLETE {out}", flush=True)
 
 
@@ -604,9 +656,12 @@ def main(argv=None):
     retrain.add_argument("--rates", type=float, nargs="+", default=[0.50, 0.30])
     retrain.add_argument("--replicates", type=int, nargs="+", default=[300, 301, 302, 303, 304])
     retrain.add_argument("--allow-cpu", action="store_true")
+    retrain_report = commands.add_parser("retrain-report", help="Pool 0c outputs over seeds and masks")
+    retrain_report.add_argument("inputs", type=Path, nargs="+", help="Folders searched for retrain_vs_masked_by_mask.csv")
+    retrain_report.add_argument("--out", type=Path, default=Path("/kaggle/working/step0_sanity/retrain_report"))
     cli = parser.parse_args(argv)
     {"whitening": whitening_main, "pca": pca_main, "report": report_main,
-     "retrain": retrain_main}[cli.command](cli)
+     "retrain": retrain_main, "retrain-report": retrain_report_main}[cli.command](cli)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pool the step-0 retrain check over seeds and report recovered AUC as a ratio of means, keeping the pre-registered per-mask statistic labelled invalid.
+
 - Add a step-0 HellBridge check that retrains CLMM on the sensors each mask retains and compares it with the all-sensor model under that mask.
 
 - Add a step-0 robustness report that separates a general whitened-head advantage from robustness to sensor loss.
