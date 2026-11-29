@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a HellBridge sensor-set detector that leaves missing sensors out of attention, with zero-fill and retrained-subset comparisons on the step-0 masks.
+
 - Pool the step-0 retrain check over seeds and report recovered AUC as a ratio of means, keeping the pre-registered per-mask statistic labelled invalid.
 
 - Add a step-0 HellBridge check that retrains CLMM on the sensors each mask retains and compares it with the all-sensor model under that mask.
