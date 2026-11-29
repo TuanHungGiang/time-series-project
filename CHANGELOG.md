@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a HellBridge recording-leakage check that trains detectors on one healthy recording and scores the other, and start `NEGATIVE_RESULTS.md`.
+
 - Add a HellBridge sensor-set detector that leaves missing sensors out of attention, with zero-fill and retrained-subset comparisons on the step-0 masks.
 
 - Pool the step-0 retrain check over seeds and report recovered AUC as a ratio of means, keeping the pre-registered per-mask statistic labelled invalid.
