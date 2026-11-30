@@ -15,6 +15,8 @@ file, so its code is not copied here). The training loop and scoring follow the 
 
 Protocols:
 
+* ``ladder``     changes one factor at a time from the authors' split to a held-out
+                 session on one HellBridge regime (see ``protocol_ladder``).
 * ``paper``      the authors' split on one HellBridge regime: overlapping windows, random
                  0.6/0.2/0.2 split of all windows, baseline = healthy training windows,
                  evaluation on validation and test windows (damage and healthy).
@@ -227,9 +229,10 @@ def run_fold(meta, x, power, train_idx, base_idx, groups, cli, device, seed, inf
 
 # ------------------------------------------------------------------ protocols
 
-def protocol_paper(cli, device):
-    meta, x = load_hb(cli.hell_h5, [cli.regime])
-    power = psd(x)
+def protocol_paper(cli, device, meta=None, x=None, power=None):
+    if meta is None:
+        meta, x = load_hb(cli.hell_h5, [cli.regime])
+        power = psd(x)
     rng = np.random.default_rng(999)  # the authors' configs.seed
     order = rng.permutation(len(meta))
     n_tr, n_va = int(0.6 * len(order)), int(0.2 * len(order))
@@ -242,6 +245,58 @@ def protocol_paper(cli, device):
     for row in rows:
         row["tnr"] = 1 - row["fpr_healthy"]
         row["balanced_accuracy"] = 0.5 * (row["tpr"] + row["tnr"])
+    return rows
+
+
+def protocol_ladder(cli, device):
+    """Change one factor at a time between the authors' split and a held-out session.
+
+    step0  the authors' split (random 0.6/0.2/0.2 of overlapping windows, damage windows in training)
+    step1  time-block split per recording: first 60% train, one guard window, rest evaluated;
+           damage windows still in training
+    step2  as step1, but training (and baseline) uses healthy windows only
+    step3  as step2, but trained on one healthy recording; healthy test windows from that
+           recording (same) and from the other healthy recording in full (new); two folds
+    All steps score the same damage set except step0 (its own random evaluation windows).
+    """
+    meta, x = load_hb(cli.hell_h5, [cli.regime])
+    power = psd(x)
+    label = meta.label.to_numpy()
+    position = meta["index"].to_numpy()
+    length = meta.groupby("record_id")["index"].transform("max").to_numpy() + 1
+    cut_at = (0.6 * length).astype(int)
+    train_block, eval_block = position < cut_at, position > cut_at
+    damage = np.flatnonzero(eval_block & (label == 1))
+    healthy_records = sorted(meta.loc[label == 0, "record_id"].unique())
+    rows = []
+    for seed in cli.seeds:
+        cli.seed = seed
+        info = dict(protocol="ladder", regime=cli.regime, seed=seed)
+        for row in protocol_paper(cli, device, meta, x, power):
+            rows.append(dict(row, step="step0_authors_split"))
+        train_all = np.flatnonzero(train_block)
+        train_healthy = np.flatnonzero(train_block & (label == 0))
+        same_all = np.flatnonzero(eval_block & (label == 0))
+        for step, train in (("step1_block_split", train_all), ("step2_healthy_only", train_healthy)):
+            print(f"=== ladder {step} seed={seed} train={len(train)} ===", flush=True)
+            rows += [dict(r, step=step) for r in run_fold(
+                meta, x, power, train, train_healthy, {"damage": damage, "same": same_all}, cli, device, seed,
+                dict(info, train_windows=len(train)))]
+        for own in healthy_records:
+            other = [r for r in healthy_records if r != own][0]
+            mine = meta.record_id.eq(own).to_numpy()
+            fit = np.flatnonzero(train_block & mine)
+            same = np.flatnonzero(eval_block & mine)
+            new = np.flatnonzero(meta.record_id.eq(other).to_numpy())
+            print(f"=== ladder step3 seed={seed} train={own} ===", flush=True)
+            rows += [dict(r, step="step3_one_session", held_out=other) for r in run_fold(
+                meta, x, power, fit, fit, {"damage": damage, "same": same, "new": new}, cli, device, seed,
+                dict(info, train_windows=len(fit)))]
+    for row in rows:
+        if "fpr_same" in row:
+            row["balanced_accuracy_same"] = 0.5 * (row["tpr"] + 1 - row["fpr_same"])
+        if "fpr_new" in row:
+            row["balanced_accuracy_new"] = 0.5 * (row["tpr"] + 1 - row["fpr_new"])
     return rows
 
 
@@ -287,7 +342,7 @@ def main(argv=None):
     import torch
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--protocol", choices=("paper", "hb_held", "z24_held"), required=True)
+    parser.add_argument("--protocol", choices=("paper", "ladder", "hb_held", "z24_held"), required=True)
     parser.add_argument("--ssrl-dir", type=Path, required=True)
     parser.add_argument("--hell-h5", type=Path,
                         default=Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5"))
@@ -299,6 +354,7 @@ def main(argv=None):
     parser.add_argument("--pools", nargs="+", choices=POOLS, default=list(POOLS))
     parser.add_argument("--pairing", choices=("random", "cross"), default="random")
     parser.add_argument("--seed", type=int, default=999)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[999, 1000, 1001], help="ladder protocol only")
     cli = parser.parse_args(argv)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out = cli.out
@@ -308,6 +364,8 @@ def main(argv=None):
     rows = []
     if cli.protocol == "paper":
         rows = protocol_paper(cli, device)
+    elif cli.protocol == "ladder":
+        rows = protocol_ladder(cli, device)
     elif cli.protocol == "hb_held":
         cli.condition_key = "regime"
         meta, x = load_hb(cli.hell_h5)
@@ -321,7 +379,13 @@ def main(argv=None):
     table = pd.DataFrame(rows)
     table.to_csv(out / f"ssrl_{cli.protocol}_{cli.pairing}.csv", index=False)
     pd.set_option("display.width", 220)
-    if cli.protocol == "paper":
+    if cli.protocol == "ladder":
+        cols = [c for c in ("auc_damage_vs_healthy", "auc_damage_vs_same", "auc_damage_vs_new", "tpr",
+                            "fpr_healthy", "fpr_same", "fpr_new", "balanced_accuracy", "balanced_accuracy_same",
+                            "balanced_accuracy_new", "auc_new_vs_same") if c in table]
+        view = table.loc[table.latent.eq("z_dmg")].groupby("step")[cols].agg(["mean", "std"])
+        print(view.round(3).to_string())
+    elif cli.protocol == "paper":
         print(table[["latent", "tnr", "tpr", "balanced_accuracy", "auc_damage_vs_healthy", "fpr_healthy"]]
               .round(4).to_string(index=False))
     else:

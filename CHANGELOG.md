@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a one-factor-at-a-time SSRL ladder from the authors' split to a held-out healthy session.
+
 - Add a runner that applies the authors' SSRL model to HellBridge and Z24 under their split and under held-out healthy recordings.
 
 - Add a Z24 replication of the multi-session check across ambient and shaker excitation.
