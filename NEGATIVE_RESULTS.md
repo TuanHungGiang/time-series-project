@@ -23,6 +23,13 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Result: pooled over ten folds, damage AUC against the new healthy session was 0.49-0.56 for every input. The relative (transmissibility-like) input reached 0.73 against same-session healthy windows but 0.56 against the new session, separated the two healthy sessions with AUC 0.70, and flagged 43% of new-session windows. Per-sensor energy deviation gave 0.727 on P2_NM_Z and 0.46-0.51 on the other four regimes.
 - Reading: cancelling a common excitation spectrum did not make healthy sessions look alike, and the P2_NM_Z energy result does not carry over to the other regimes.
 
+## Multi-condition training on Z24 (replication of the HellBridge multi-session result)
+
+- Code: `src/clmm_timesnet/z24_multi_condition.py`, commit `46d3a18`, run on Kaggle CPU.
+- Setup: nine Z24 sensor layouts, each with four healthy records (states 01 and 08, AVT and FVT, with AVT setup k paired to FVT setup 10 - k by channel labels), 36 held-out folds, pools single, multi and cross_only.
+- Result: the held-out healthy record stayed almost perfectly separable from the training records for every spectral input and pool (AUC 0.96-1.00), and new-record FPR was 0.78-1.00. Damage AUC against the new record was 0.64/0.67/0.65 (single/multi/cross_only) for the transmissibility-like PCA input and 0.47/0.53/0.51 for band-power Mahalanobis. Time-domain PCA-SPE and the energy scores fell to 0.31-0.40, below chance. By the fixed rule, transmissibility PCA did not replicate and band-power Mahalanobis did, but the latter stayed near chance with FPR 0.78.
+- Reading: on Z24, records from different days differ more than damage changes the features, and three training records do not cover that spread. The HellBridge gain from pooling sessions did not carry over in substance.
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -32,3 +39,5 @@ Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
 **Detector sensor-set dự đoán chéo (v1)** (commit `087450c`, seed 20270905, mask 300–304). AUC 0,459 khi đủ sensor và 0,458 khi mất 50%, trong khi TimesNet cùng seed đạt 0,809. Detector không phân biệt được damage và healthy, nên AUC phẳng không chứng minh được độ bền. Nguyên nhân có thể là dự đoán chéo chỉ phản ứng khi quan hệ giữa các sensor thay đổi. Không chỉnh tham số nào theo cửa sổ test sau đó.
 
 **Biểu diễn phổ và transmissibility để phát hiện trên buổi đo mới** (5 regime HellBridge, mỗi regime 2 fold). Gộp 10 fold, AUC damage so với buổi healthy mới chỉ 0,49–0,56 với mọi biểu diễn. Biểu diễn tương đối giữa các sensor đạt 0,73 khi so với healthy cùng buổi nhưng 0,56 với buổi mới, vẫn tách hai buổi healthy với AUC 0,70 và báo nhầm 43% cửa sổ buổi mới. Độ lệch năng lượng theo sensor đạt 0,727 ở P2_NM_Z nhưng chỉ 0,46–0,51 ở bốn regime còn lại. Triệt tiêu phổ kích thích chung không làm các buổi healthy giống nhau hơn.
+
+**Huấn luyện nhiều điều kiện trên Z24** (lặp lại kết quả HellBridge, commit `46d3a18`, 36 fold). Record healthy giữ lại vẫn gần như tách được hoàn toàn khỏi record huấn luyện (AUC 0,96–1,00) với mọi biểu diễn phổ và mọi cách gộp, FPR trên record mới 0,78–1,00. AUC damage so với record mới: transmissibility PCA 0,64/0,67/0,65, MSD dải tần 0,47/0,53/0,51 (single/multi/cross_only). PCA miền thời gian và năng lượng xuống 0,31–0,40, dưới mức ngẫu nhiên. Theo luật đặt trước, transmissibility không lặp lại, MSD dải tần lặp lại nhưng vẫn gần ngẫu nhiên với FPR 0,78. Trên Z24, khác biệt giữa các ngày đo lớn hơn tác động của hư hỏng lên đặc trưng.
