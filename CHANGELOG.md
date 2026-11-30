@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a training-free signal-energy floor on the matched baseline protocol for both bridges.
+
 - Add a HellBridge recording-leakage check that trains detectors on one healthy recording and scores the other, and start `NEGATIVE_RESULTS.md`.
 
 - Add a HellBridge sensor-set detector that leaves missing sensors out of attention, with zero-fill and retrained-subset comparisons on the step-0 masks.
