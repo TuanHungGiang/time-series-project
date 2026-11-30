@@ -201,15 +201,18 @@ RETRAIN_RULE = dict(primary_method=WHITENED_HEADS[1], primary_rate=0.50,
                     method_direction_if_share_ge=0.50, limits_direction_if_share_le=0.20)
 
 
-def hellbridge_development(h5, out):
-    """The windows and healthy development split of mask_pair_block.run_hellbridge."""
+def hellbridge_development(h5, out, regime=HELL_GROUP):
+    """The windows and healthy development split of mask_pair_block.run_hellbridge.
+
+    Other regimes reuse the same profile, split seed and 40 vertical AL channels.
+    """
     from .data.hellbridge import development_split
     from .data.prepare_hellbridge import main as prepare_hellbridge
     from .timesnet_native_1024 import load_hellbridge
 
-    split = out / "split"
+    split = out / ("split" if regime == HELL_GROUP else f"split_{regime}")
     prepare_hellbridge(["--h5", str(h5), "--output-dir", str(split), "--profile", "svendsen2022",
-                        "--regime", HELL_GROUP, "--seed", "20261113", "--strict-paper-counts"])
+                        "--regime", regime, "--seed", "20261113", "--strict-paper-counts"])
     manifest = pd.read_csv(split / "sample_manifest.csv").sort_values(["record_id", "start"]).reset_index(drop=True)
     fit, cal, test = development_split(manifest)
     fit_blocks = fit.reshape(-1, 6)

@@ -168,9 +168,54 @@ def baseline_fitter(model, budget):
     return fit_baseline
 
 
+# Spectral representations on log Welch power, 0.5-30 Hz, per sensor.
+# psd_abs keeps the excitation level; psd_shape removes the window's overall level;
+# transmissibility removes, at each frequency, the log power shared by all sensors, which
+# cancels a common excitation spectrum and keeps how sensors respond relative to each other.
+REPRESENTATIONS = ("psd_abs", "psd_shape", "transmissibility")
+
+
+def log_spectra(raw):
+    from scipy.signal import welch
+
+    frequency, psd = welch(raw, fs=100.0, nperseg=256, noverlap=128, detrend=False, axis=-1)
+    keep = (frequency >= 0.5) & (frequency <= 30.0)
+    return np.log(psd[..., keep] + 1e-20)
+
+
+def represent(raw, kind):
+    spectra = log_spectra(raw)
+    if kind == "psd_shape":
+        spectra = spectra - spectra.mean(axis=(1, 2), keepdims=True)
+    elif kind == "transmissibility":
+        spectra = spectra - spectra.mean(axis=1, keepdims=True)
+    return spectra.reshape(len(spectra), -1)
+
+
+def representation_fitter(kind):
+    def fit_representation(fit, ref, args, device, seed):
+        from sklearn.covariance import LedoitWolf
+        from sklearn.decomposition import PCA
+
+        features = represent(fit, kind)
+        center, scale = features.mean(0), np.maximum(features.std(0), 1e-6)
+        standard = (features - center) / scale
+        pca = PCA(n_components=.95, svd_solver="full").fit(standard)
+        shrunk = LedoitWolf().fit(standard)
+
+        def score(raw):
+            x = (represent(raw, kind) - center) / scale
+            residual = x - pca.inverse_transform(pca.transform(x))
+            return {f"{kind}_pca": np.log1p(np.square(residual).mean(1)),
+                    f"{kind}_msd": shrunk.mahalanobis(x)}
+        return score
+    return fit_representation
+
+
 FITTERS = {"pca_spe": fit_pca, "msd_bandpower": fit_msd, "timesnet": fit_timesnet, "clmm": fit_clmm,
            "energy": fit_energy}
 FITTERS.update({f"{m}@{b}": baseline_fitter(m, b) for m in BASELINES for b in BUDGETS})
+FITTERS.update({f"repr_{k}": representation_fitter(k) for k in REPRESENTATIONS})
 NEURAL = {"timesnet", "clmm", *(k for k in FITTERS if "@" in k)}
 
 
@@ -235,11 +280,12 @@ def run(cli):
         raise RuntimeError("Enable a GPU accelerator, or pass --allow-cpu for a slow run")
     out = cli.out
     write_provenance(out, check="HellBridge recording leakage", detectors=cli.detectors, seed=cli.seed,
+                     regime=cli.regime,
                      steps=cli.steps, batch=BATCH, baseline_dir=str(cli.baseline_dir),
                      device=str(device), interpretation_rule=RULE,
                      split="svendsen2022 P2_NM_Z paper split; folds train on one healthy recording only",
                      threshold="Q90 of the healthy calibration windows of the training recording(s)")
-    data = hellbridge_development(cli.hell_h5, out)
+    data = hellbridge_development(cli.hell_h5, out, cli.regime)
     manifest, raw = data[0], data[1]
     plans = groups(data)
     (out / "plans.json").write_text(json.dumps(
@@ -310,6 +356,8 @@ def main(argv=None):
                         help="research/mdr_shm_kaggle at commit 09d81a4, for the matched baselines")
     parser.add_argument("--steps", type=int, default=1000, help="Optimizer updates for the 'steps' budget")
     parser.add_argument("--seed", type=int, default=20270905)
+    parser.add_argument("--regime", default="P2_NM_Z",
+                        choices=("P2_NM_Z", "P2_SM_Z", "P2_SM_Y", "P1_SM_Z", "P1_SM_Y"))
     parser.add_argument("--allow-cpu", action="store_true")
     run(parser.parse_args(argv))
 
