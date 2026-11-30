@@ -12,6 +12,10 @@ and 10 calibration windows of the paper split) and scores three groups:
 * new     all 80 windows of the other healthy recording (never seen, a new session)
 * damage  the 640 damaged test windows
 
+Detector names ``<baseline>@e5`` repeat the matched benchmark's five epochs, and
+``<baseline>@steps`` trains for about ``--steps`` optimizer updates. ``energy`` adds the
+two training-free signal-energy scores.
+
 ``auc_new_vs_same`` uses healthy data only. Near 0.5 means the detector does not react
 to a new healthy session; a high value means part of the paper-split AUC can come from
 session differences. ``auc_damage_vs_new`` is the recording-held-out damage AUC.
@@ -103,7 +107,71 @@ def fit_clmm(fit, ref, args, device, seed):
     return score
 
 
-FITTERS = {"pca_spe": fit_pca, "msd_bandpower": fit_msd, "timesnet": fit_timesnet, "clmm": fit_clmm}
+def fit_energy(fit, ref, args, device, seed):
+    from .energy_floor import EnergyBlock
+
+    block = EnergyBlock(fit, ref, seed, args, device, "P2_NM_Z")
+    full = np.ones(fit.shape[1], dtype=bool)
+
+    def score(raw):
+        values = block.scores(*block.prepare(raw), kept=full)
+        return {"energy_mean": values[:, 0], "energy_sensor_z": values[:, 1]}
+    return score
+
+
+# Matched baselines with a training budget. "e5" repeats the benchmark's five epochs;
+# "steps" trains for about --steps optimizer updates whatever the number of fit windows.
+BASELINES = ("lstm_ae", "timesnet_native", "tranad", "moderntcn", "scatterad", "cnn_ae_1d")
+BUDGETS = ("e5", "steps")
+BATCH = 8
+_SOURCE = {}
+
+
+def baseline_source(directory):
+    if "module" not in _SOURCE:
+        import importlib
+        import sys
+
+        if directory is None:
+            raise ValueError("--baseline-dir is required for the matched baselines")
+        sys.path.insert(0, str(Path(directory).resolve()))
+        _SOURCE["module"] = importlib.import_module("run_hellbridge_source_baselines")
+    return _SOURCE["module"]
+
+
+def steps_per_epoch(model, windows):
+    # ScatterAD updates once per window; the others once per batch of eight.
+    return windows if model == "scatterad" else -(-windows // BATCH)
+
+
+def budget_epochs(model, windows, budget, steps):
+    return 5 if budget == "e5" else max(1, -(-steps // steps_per_epoch(model, windows)))
+
+
+def baseline_fitter(model, budget):
+    def fit_baseline(fit, ref, args, device, seed):
+        from .matched_baselines_kaggle import BaselineBlock
+
+        epochs = budget_epochs(model, len(fit), budget, args.steps)
+        options = argparse.Namespace(active_models=(model,), epochs=epochs, batch_size=BATCH, layer_probe=False,
+                                     dataset="HellBridge", seed=seed, epoch_losses=[])
+        print(f"  {model} budget={budget} epochs={epochs} "
+              f"updates={epochs * steps_per_epoch(model, len(fit))}", flush=True)
+        block = BaselineBlock(fit, ref, seed, options, device, "P2_NM_Z", baseline_source(args.baseline_dir))
+        full = np.ones(fit.shape[1], dtype=bool)
+
+        def score(raw):
+            (data,) = block.prepare(raw)
+            return {f"{model}@{budget}": block.scores(data, full)[:, 0]}
+        score.losses, score.epochs = options.epoch_losses, epochs
+        return score
+    return fit_baseline
+
+
+FITTERS = {"pca_spe": fit_pca, "msd_bandpower": fit_msd, "timesnet": fit_timesnet, "clmm": fit_clmm,
+           "energy": fit_energy}
+FITTERS.update({f"{m}@{b}": baseline_fitter(m, b) for m in BASELINES for b in BUDGETS})
+NEURAL = {"timesnet", "clmm", *(k for k in FITTERS if "@" in k)}
 
 
 # ------------------------------------------------------------------ protocol
@@ -162,11 +230,12 @@ def run(cli):
     import torch
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    neural = {"timesnet", "clmm"} & set(cli.detectors)
+    neural = NEURAL & set(cli.detectors)
     if neural and device.type != "cuda" and not cli.allow_cpu:
         raise RuntimeError("Enable a GPU accelerator, or pass --allow-cpu for a slow run")
     out = cli.out
     write_provenance(out, check="HellBridge recording leakage", detectors=cli.detectors, seed=cli.seed,
+                     steps=cli.steps, batch=BATCH, baseline_dir=str(cli.baseline_dir),
                      device=str(device), interpretation_rule=RULE,
                      split="svendsen2022 P2_NM_Z paper split; folds train on one healthy recording only",
                      threshold="Q90 of the healthy calibration windows of the training recording(s)")
@@ -179,7 +248,7 @@ def run(cli):
     rows, states = [], []
     for detector in cli.detectors:
         for name, plan in plans.items():
-            target = out / detector / name
+            target = out / detector.replace("@", "__") / name
             if (target / "summary.csv").is_file():
                 print(f"Reusing {target}", flush=True)
                 rows += pd.read_csv(target / "summary.csv").to_dict("records")
@@ -191,7 +260,11 @@ def run(cli):
             scores = {role: score(raw[plan[role]]) for role in ("cal", "same", "damage", "new")
                       if plan[role] is not None}
             new_rows, new_states = evaluate(name, plan, scores, manifest)
+            for row in new_rows:
+                row["epochs"] = getattr(score, "epochs", np.nan)
             target.mkdir(parents=True, exist_ok=True)
+            if getattr(score, "losses", None):
+                pd.DataFrame(score.losses).assign(protocol=name).to_csv(target / "epoch_losses.csv", index=False)
             pd.DataFrame(new_rows).to_csv(target / "summary.csv", index=False)
             pd.DataFrame(new_states).to_csv(target / "by_state.csv", index=False)
             rows += new_rows
@@ -215,7 +288,7 @@ def report(table):
             "auc_new_vs_same", "fpr_same", "fpr_new", "recall"]
     print("One recording for training, by fold:")
     print(folds[cols].round(4).to_string(index=False))
-    mean = folds.groupby("method")[cols[2:]].mean()
+    mean = folds.groupby("method")[cols[2:]].mean().sort_values("auc_damage_vs_new", ascending=False)
     print("Mean over the two folds:")
     print(mean.round(4).to_string())
     for method, row in mean.iterrows():
@@ -232,7 +305,10 @@ def main(argv=None):
     parser.add_argument("--hell-h5", type=Path,
                         default=Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5"))
     parser.add_argument("--out", type=Path, default=Path("/kaggle/working/recording_leakage"))
-    parser.add_argument("--detectors", nargs="+", choices=DETECTORS, default=list(DETECTORS))
+    parser.add_argument("--detectors", nargs="+", choices=tuple(FITTERS), default=list(DETECTORS))
+    parser.add_argument("--baseline-dir", type=Path, default=None,
+                        help="research/mdr_shm_kaggle at commit 09d81a4, for the matched baselines")
+    parser.add_argument("--steps", type=int, default=1000, help="Optimizer updates for the 'steps' budget")
     parser.add_argument("--seed", type=int, default=20270905)
     parser.add_argument("--allow-cpu", action="store_true")
     run(parser.parse_args(argv))
