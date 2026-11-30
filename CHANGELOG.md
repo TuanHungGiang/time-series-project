@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add spectral and transmissibility-like inputs and the four shorter HellBridge regimes to the recording check.
+
 - Run the matched baselines in the HellBridge recording check with a five-epoch or fixed-update training budget, with loss logs and the energy floor.
 
 - Add a training-free signal-energy floor on the matched baseline protocol for both bridges.

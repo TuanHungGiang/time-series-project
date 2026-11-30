@@ -16,6 +16,13 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Result: AUC 0.459 with no sensor missing and 0.458 at 50% loss. Native TimesNet gave 0.809 on the same seed.
 - Reading: the detector did not separate damage from healthy windows, so the flat AUC under loss carries no robustness evidence. Cross-sensor prediction is the likely cause, since it only reacts to changed relations between sensors. No setting was tuned on test windows afterwards.
 
+## Spectral and transmissibility inputs for cross-session detection on HellBridge
+
+- Code: `src/clmm_timesnet/recording_leakage.py` (`repr_*`, `energy`, `msd_bandpower`), commits `55199ad` and the regime split after it.
+- Setup: five HellBridge regimes, two folds each (train on one healthy recording, test on the other), log Welch power in 0.5-30 Hz per sensor as absolute power, window-level shape, or log power relative to the sensor mean at each frequency. PCA-SPE and shrunk Mahalanobis scores, no training beyond fitting.
+- Result: pooled over ten folds, damage AUC against the new healthy session was 0.49-0.56 for every input. The relative (transmissibility-like) input reached 0.73 against same-session healthy windows but 0.56 against the new session, separated the two healthy sessions with AUC 0.70, and flagged 43% of new-session windows. Per-sensor energy deviation gave 0.727 on P2_NM_Z and 0.46-0.51 on the other four regimes.
+- Reading: cancelling a common excitation spectrum did not make healthy sessions look alike, and the P2_NM_Z energy result does not carry over to the other regimes.
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -23,3 +30,5 @@ Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
 **Đầu whitening như cách chịu mất sensor** (commit `98e0cb4`, 3 seed, mask 300–304). Trên HellBridge, whitening hơn đầu đường chéo 0,056 AUC khi đủ sensor và 0,050 khi mất 50%. Khoảng cách không tăng khi mất nhiều hơn. Trên Z24 hai đầu chênh nhau tối đa 0,004. Lợi thế trên HellBridge là khác biệt chung về cách chấm điểm, không phải khả năng chịu mất sensor.
 
 **Detector sensor-set dự đoán chéo (v1)** (commit `087450c`, seed 20270905, mask 300–304). AUC 0,459 khi đủ sensor và 0,458 khi mất 50%, trong khi TimesNet cùng seed đạt 0,809. Detector không phân biệt được damage và healthy, nên AUC phẳng không chứng minh được độ bền. Nguyên nhân có thể là dự đoán chéo chỉ phản ứng khi quan hệ giữa các sensor thay đổi. Không chỉnh tham số nào theo cửa sổ test sau đó.
+
+**Biểu diễn phổ và transmissibility để phát hiện trên buổi đo mới** (5 regime HellBridge, mỗi regime 2 fold). Gộp 10 fold, AUC damage so với buổi healthy mới chỉ 0,49–0,56 với mọi biểu diễn. Biểu diễn tương đối giữa các sensor đạt 0,73 khi so với healthy cùng buổi nhưng 0,56 với buổi mới, vẫn tách hai buổi healthy với AUC 0,70 và báo nhầm 43% cửa sổ buổi mới. Độ lệch năng lượng theo sensor đạt 0,727 ở P2_NM_Z nhưng chỉ 0,46–0,51 ở bốn regime còn lại. Triệt tiêu phổ kích thích chung không làm các buổi healthy giống nhau hơn.
