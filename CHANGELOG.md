@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a runner that applies the authors' SSRL model to HellBridge and Z24 under their split and under held-out healthy recordings.
+
 - Add a Z24 replication of the multi-session check across ambient and shaker excitation.
 
 - Add leave-one-healthy-recording-out training on HellBridge with single, multi-session and cross-regime pools.
