@@ -1,6 +1,7 @@
 """Z24 replication of the HellBridge multi-session check, across excitation conditions.
 
-Each Z24 setup was measured under ambient (AVT) and shaker (FVT) excitation, with the
+Each Z24 sensor layout was measured under ambient (AVT) and shaker (FVT) excitation (AVT setup k
+and FVT setup 10 - k share positions; pairs are found from channel labels), with the
 same sensor positions, in the undamaged states 01 and 08. These four healthy records per
 setup are the sessions. Each record uses its first 60 consecutive 1,024-point windows on
 the vertical channels shared by the setup's AVT and FVT records, split in five time
@@ -40,9 +41,23 @@ RULE = dict(primary_methods=PRIMARY, min_auc_gain=0.03, fpr_must_fall=True, cros
 DEFAULT_DETECTORS = ["energy", "msd_bandpower", "pca_spe", "repr_psd_abs", "repr_transmissibility"]
 
 
-def shared_channels(channel_map, setup):
-    fvt = set(channel_map[(setup, "fvt")])
-    return [label for label in channel_map[(setup, "avt")] if label in fvt]
+def location_groups(channel_map, minimum=10):
+    """Pair each AVT setup with the FVT setup that measured the same sensor positions.
+
+    The two Z24 campaigns number their setups differently (AVT k matches FVT 10 - k), so
+    pairs are found from the channel labels, not from the setup number.
+    """
+    groups = []
+    for setup in sorted(s for s, e in channel_map if e == "avt"):
+        avt = channel_map[(setup, "avt")]
+        overlap = {f: [c for c in avt if c in set(channel_map[(f, "fvt")])]
+                   for f in sorted(s for s, e in channel_map if e == "fvt")}
+        partner = max(overlap, key=lambda f: len(overlap[f]))
+        if len(overlap[partner]) >= minimum:
+            groups.append((setup, partner, overlap[partner]))
+        else:
+            print(f"AVT setup {setup}: no FVT setup shares {minimum} channels", flush=True)
+    return groups
 
 
 def load_setup(frame, channels):
@@ -87,13 +102,13 @@ def run(cli):
     manifest = load_manifest(cli.z24_root)
     channel_map = stable_sensor_map(manifest)
     rows = []
-    for setup in sorted(manifest.setup.unique()):
-        frame = manifest.loc[manifest.setup.eq(setup)].sort_values("record_id")
+    for setup, fvt_setup, channels in location_groups(channel_map):
+        frame = manifest.loc[(manifest.excitation.eq("avt") & manifest.setup.eq(setup))
+                             | (manifest.excitation.eq("fvt") & manifest.setup.eq(fvt_setup))].sort_values("record_id")
         healthy = frame.loc[frame.label.eq(0)]
         if len(healthy) != 4 or set(healthy.excitation) != {"avt", "fvt"}:
-            print(f"Skipping setup {setup}: healthy records {healthy.record_id.tolist()}", flush=True)
+            print(f"Skipping AVT setup {setup}: healthy records {healthy.record_id.tolist()}", flush=True)
             continue
-        channels = shared_channels(channel_map, setup)
         meta, raw = None, None
         for held in healthy.record_id:
             plan, excitation = pools(healthy, held)
@@ -104,7 +119,7 @@ def run(cli):
                         rows += pd.read_csv(target / "summary.csv").to_dict("records")
                         continue
                     if meta is None:
-                        print(f"=== setup {setup}: {len(frame)} records, {len(channels)} shared channels ===",
+                        print(f"=== AVT setup {setup} + FVT setup {fvt_setup}: {len(frame)} records, {len(channels)} shared channels ===",
                               flush=True)
                         meta, raw = load_setup(frame, channels)
                     train = meta.record_id.isin(plan[pool])
