@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Z24 replication of the multi-session check across ambient and shaker excitation.
+
 - Add leave-one-healthy-recording-out training on HellBridge with single, multi-session and cross-regime pools.
 
 - Add spectral and transmissibility-like inputs and the four shorter HellBridge regimes to the recording check.
