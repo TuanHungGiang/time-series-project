@@ -12,7 +12,6 @@ Healthy-only bridge damage detection under whole-sensor loss. The active experim
 | [experiments/](experiments/) | Per-dataset outputs and cross-dataset comparisons |
 | [notebooks/](notebooks/) | Kaggle entry point and analysis |
 | [docs/](docs/) | Protocol and bilingual documentation |
-| [paper/](paper/) | Manuscript workspace |
 | [website/](website/) | Experiment status dashboard |
 
 ## Run the experiment
