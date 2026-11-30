@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add leave-one-healthy-recording-out training on HellBridge with single, multi-session and cross-regime pools.
+
 - Add spectral and transmissibility-like inputs and the four shorter HellBridge regimes to the recording check.
 
 - Run the matched baselines in the HellBridge recording check with a five-epoch or fixed-update training budget, with loss logs and the energy floor.
