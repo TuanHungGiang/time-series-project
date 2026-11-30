@@ -271,6 +271,54 @@ def evaluate(name, plan, scores, manifest):
     return rows, states
 
 
+def regime_development(h5, regime):
+    """Recording-level split for the shorter shaker regimes (about 60 windows per recording).
+
+    Each healthy recording is cut into consecutive 1,024-point windows and split in five
+    time blocks of 12: 5 fit, 1 reference, 2 calibration and 4 same-session test windows,
+    which gives the P2_NM_Z fold budget of 25 fit, 5 reference and 10 calibration windows.
+    Every window of the eight damaged recordings is a damage test window.
+    """
+    import re
+
+    import h5py
+    from scipy.signal import detrend
+
+    from .data.hellbridge import read_al40
+
+    position, excitation, axis = regime.split("_")
+    pattern = re.compile(rf"^MVS_{position}_(UDS|DS\d)_{excitation}_{axis}_(\d+)$")
+    rows, windows = [], []
+    with h5py.File(h5, "r") as source:
+        for name in sorted(source):
+            match = pattern.match(name)
+            if not match:
+                continue
+            signal = read_al40(source[name])
+            count = signal.shape[1] // 1024
+            for index in range(count):
+                values = detrend(signal[:, index * 1024:(index + 1) * 1024], axis=1, type="linear")
+                windows.append(values.astype(np.float32))
+                rows.append(dict(sample_id=f"{name}__w{index:03d}", record_id=name, state=match.group(1),
+                                 label=int(match.group(1) != "UDS"), window_index=index))
+    manifest = pd.DataFrame(rows)
+    raw = np.stack(windows)
+    roles = {"fit": [], "ref": [], "cal": [], "test": []}
+    for record, part in manifest.loc[manifest.state.eq("UDS")].groupby("record_id"):
+        ids = part.index.to_numpy()[:60]
+        if len(ids) < 60:
+            raise RuntimeError(f"{record}: need 60 healthy windows, found {len(ids)}")
+        for block in ids.reshape(5, 12):
+            roles["fit"] += list(block[:5])
+            roles["ref"].append(block[5])
+            roles["cal"] += list(block[6:8])
+            roles["test"] += list(block[8:])
+    test = np.r_[np.array(roles["test"]), manifest.index[manifest.label.eq(1)].to_numpy()]
+    print(f"{regime}: healthy recordings={manifest.loc[manifest.state.eq('UDS'), 'record_id'].nunique()} "
+          f"damage windows={int(manifest.label.sum())}", flush=True)
+    return manifest, raw, *(np.array(roles[k]) for k in ("fit", "ref", "cal")), test
+
+
 def run(cli):
     import torch
 
@@ -285,7 +333,8 @@ def run(cli):
                      device=str(device), interpretation_rule=RULE,
                      split="svendsen2022 P2_NM_Z paper split; folds train on one healthy recording only",
                      threshold="Q90 of the healthy calibration windows of the training recording(s)")
-    data = hellbridge_development(cli.hell_h5, out, cli.regime)
+    data = (hellbridge_development(cli.hell_h5, out) if cli.regime == "P2_NM_Z"
+            else regime_development(cli.hell_h5, cli.regime))
     manifest, raw = data[0], data[1]
     plans = groups(data)
     (out / "plans.json").write_text(json.dumps(
