@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a split leakage audit and a preprocessing-by-baseline benchmark trained to a fixed update budget on both bridges.
+
 - Add a one-factor-at-a-time SSRL ladder from the authors' split to a held-out healthy session.
 
 - Add a runner that applies the authors' SSRL model to HellBridge and Z24 under their split and under held-out healthy recordings.
