@@ -35,6 +35,7 @@ from sklearn.metrics import roc_auc_score
 
 from .step0_sanity import git_commit, hellbridge_development, write_provenance
 
+INFER = 64  # inference chunk; training batch is set per run
 MODELS = ("pca_spe", "lstm_ae", "tranad", "timesnet", "moderntcn", "scatterad", "cnn_ae_1d")
 BANDS = ((0.5, 2), (2, 5), (5, 10), (10, 20), (20, 30), (30, 50))
 FS, BATCH, ALPHA = 100.0, 8, 0.05
@@ -65,8 +66,8 @@ class Wrapped:
             return None
         out = []
         with torch.no_grad():
-            for start in range(0, len(x), BATCH):
-                batch = torch.from_numpy(x[start:start + BATCH]).to(self.device)
+            for start in range(0, len(x), INFER):
+                batch = torch.from_numpy(x[start:start + INFER]).to(self.device)
                 if self.name == "cnn_ae_1d":
                     rec = self.state(batch)
                 else:
@@ -81,7 +82,31 @@ class Wrapped:
         return np.square(z - self.reconstruct(z)).mean(axis=(1, 2))
 
 
-def fit_model(name, fit, ref, epochs, source, device, curve):
+def fit_tranad_batched(source, fit_m, epochs, batch, device, callback):
+    """TranAD on whole mini-batches (the vendored trainer back-propagates one window at a time)."""
+    import torch
+    from torch import nn
+    from torch.utils.data import DataLoader, TensorDataset
+
+    model = source.TranAD(*fit_m.shape[1:]).to(device)
+    loader = DataLoader(TensorDataset(torch.from_numpy(fit_m)), batch_size=batch, shuffle=True)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-5)
+    for epoch in range(1, epochs + 1):
+        model.train()
+        losses = []
+        for (values,) in loader:
+            values = values.to(device)
+            optimizer.zero_grad(set_to_none=True)
+            loss = (values - source.model_forward("tranad", model, values)).square().mean()
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            optimizer.step()
+            losses.append(loss.item())
+        callback(epoch, float(np.mean(losses)), model)
+    return model.eval()
+
+
+def fit_model(name, fit, ref, epochs, source, device, curve, batch=BATCH, eval_every=1, tranad_batched=False):
     from sklearn.decomposition import PCA
 
     from .models import cnn_ae_1d
@@ -98,7 +123,7 @@ def fit_model(name, fit, ref, epochs, source, device, curve):
     def callback(epoch, loss, model, edges=None, transform=None):
         wrapped.state, wrapped.edges = model, edges
         val = np.nan
-        if name != "scatterad":
+        if name != "scatterad" and (epoch == 1 or epoch == epochs or epoch % eval_every == 0):
             was = model.training
             model.eval()
             val = float(np.square(ref_m - wrapped.reconstruct(ref_m)).mean())
@@ -106,17 +131,19 @@ def fit_model(name, fit, ref, epochs, source, device, curve):
         curve.append(dict(model=name, epoch=epoch, train_loss=float(loss), val_loss=val, trivial_loss=trivial))
 
     if name == "cnn_ae_1d":
-        wrapped.state = cnn_ae_1d.fit(fit_m, epochs, BATCH, device, epoch_callback=callback)
+        wrapped.state = cnn_ae_1d.fit(fit_m, epochs, batch, device, epoch_callback=callback)
     elif name == "scatterad":
         wrapped.state, wrapped.edges = source.fit_scatterad(fit_m, epochs, device, epoch_callback=callback)
+    elif name == "tranad" and tranad_batched:
+        wrapped.state = fit_tranad_batched(source, fit_m, epochs, batch, device, callback)
     elif name == "tranad":
         from .matched_baselines_kaggle import fit_tranad
 
-        scorer = fit_tranad(source, fit, epochs, BATCH, device,
+        scorer = fit_tranad(source, fit, epochs, batch, device,
                             epoch_callback=lambda e, l, m, transform=None: callback(e, l, m))
         wrapped.state = scorer.state if hasattr(scorer, "state") else wrapped.state
     else:
-        wrapped.state = source.fit_reconstructor(name, fit_m, epochs, BATCH, device, epoch_callback=callback)
+        wrapped.state = source.fit_reconstructor(name, fit_m, epochs, batch, device, epoch_callback=callback)
     if hasattr(wrapped.state, "eval"):
         wrapped.state.eval()
     return wrapped

@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from .baseline_diagnostics import BATCH, MODELS, auc, fit_model, flags
+from .baseline_diagnostics import MODELS, auc, fit_model, flags
 from .benchmark_v2 import PREPROCESSING, preprocess
 from .step0_sanity import git_commit, write_provenance
 
@@ -74,14 +74,20 @@ def hb_folds(meta):
 
 # ------------------------------------------------------------------ one model on one split
 
+TRAIN = dict(batch_size=0, tranad_batched=True)  # set from the command line in main()
+
+
 def train_and_score(name, x_fit, x_ref, groups, steps, source, device, curve):
     from .data.hellbridge import Normalizer
 
     norm = Normalizer.fit(x_fit)
     fit_n, ref_n = norm.transform(x_fit), norm.transform(x_ref)
-    per_epoch = len(fit_n) if name == "scatterad" else math.ceil(len(fit_n) / BATCH)
+    # Batch 0 means the whole fit set (capped at 256) in one optimizer update per epoch.
+    batch = TRAIN["batch_size"] or min(len(fit_n), 256)
+    per_epoch = len(fit_n) if name == "scatterad" else math.ceil(len(fit_n) / batch)
     epochs = 5 if steps <= 0 else max(1, math.ceil(steps / per_epoch))
-    wrapped = fit_model(name, fit_n, ref_n, epochs, source, device, curve)
+    wrapped = fit_model(name, fit_n, ref_n, epochs, source, device, curve, batch=batch,
+                        eval_every=max(1, epochs // 50), tranad_batched=TRAIN["tranad_batched"])
     scores = {k: wrapped.score(norm.transform(v)) for k, v in groups.items()}
     scores["ref"] = wrapped.score(ref_n)
     explained = np.nan
@@ -294,8 +300,12 @@ def main(argv=None):
     parser.add_argument("--seeds", type=int, nargs="+", default=[20270905])
     parser.add_argument("--steps", type=int, default=1000, help="optimizer updates; 0 = five epochs")
     parser.add_argument("--z24-windows", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=0, help="0 = whole fit set (capped at 256)")
+    parser.add_argument("--tranad-per-sample", action="store_true", help="use the vendored per-window TranAD trainer")
     cli = parser.parse_args(argv)
+    TRAIN.update(batch_size=cli.batch_size, tranad_batched=not cli.tranad_per_sample)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.backends.cudnn.benchmark = True
     sys.path.insert(0, str(cli.baseline_dir.resolve()))
     source = importlib.import_module("run_hellbridge_source_baselines")
     out = cli.out

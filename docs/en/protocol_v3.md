@@ -33,7 +33,10 @@ each model's score direction from labelled validation records. Protocol v3 remov
 
 - All preprocessing is per window or fitted on fit windows only. Variants: z-score;
   0.5-30 Hz band-pass; window RMS normalisation; band-pass then RMS.
-- Neural models train for a fixed number of optimizer updates (default 1,000).
+- Neural models train for a fixed number of optimizer updates (default 1,000). Each update uses
+  the whole fit set (at most 256 windows). TranAD is trained on whole mini-batches instead of the
+  vendored one-window-at-a-time loop; `--tranad-per-sample` restores the original trainer.
+  Held-out healthy loss is logged about 50 times per run.
 - Primary metric: ROC AUC of damage against healthy test data. Reported with it: recall and
   healthy false-alarm rate at the calibration threshold, AUC per damage state, learning curves.
 - No detector, threshold or preprocessing is chosen from test results.
@@ -54,4 +57,5 @@ Regime chính P2_NM_Z; bốn regime còn lại là phụ; split theo paper chỉ
 chuẩn hóa theo cửa sổ tham chiếu của nhóm. Ngưỡng là phân vị 90 của 6 record healthy val.
 
 **Chung:** tiền xử lý theo từng cửa sổ hoặc chỉ fit trên dữ liệu fit; huấn luyện cố định số bước
-cập nhật (mặc định 1.000); chỉ số chính là AUC; không chọn gì theo kết quả test.
+cập nhật (mặc định 1.000), mỗi bước dùng toàn bộ dữ liệu fit (tối đa 256 cửa sổ); TranAD huấn luyện theo
+batch thay vì từng cửa sổ (`--tranad-per-sample` để dùng lại cách gốc); chỉ số chính là AUC; không chọn gì theo kết quả test.

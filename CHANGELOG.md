@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Train the protocol v3 baselines with whole-fit-set batches, batched TranAD and sparser validation logging.
+
 - Lock evaluation protocol v3 (held-out healthy recording on HellBridge, label-free score direction on Z24) and train the published baselines under it.
 
 - Add failure diagnostics for the published baselines on HellBridge.
