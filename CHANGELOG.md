@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Lock evaluation protocol v3 (held-out healthy recording on HellBridge, label-free score direction on Z24) and train the published baselines under it.
+
 - Add failure diagnostics for the published baselines on HellBridge.
 
 - Add a split leakage audit and a preprocessing-by-baseline benchmark trained to a fixed update budget on both bridges.
