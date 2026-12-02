@@ -41,18 +41,76 @@ def load_hb_regime(h5, regime):
 
     from .data.hellbridge import read_al40
 
-    rows, windows = [], []
+    rows, windows, signals = [], [], {}
     with h5py.File(h5, "r") as source:
         for name in sorted(source):
             match = HB.match(name)
             if not match or f"{match[1]}_{match[3]}_{match[4]}" != regime:
                 continue
             signal = read_al40(source[name])
+            signals[name] = signal
             count = signal.shape[1] // 1024
             for i in range(count):
                 windows.append(detrend(signal[:, i * 1024:(i + 1) * 1024], axis=1, type="linear").astype(np.float32))
                 rows.append(dict(record_id=name, state=match[2], label=int(match[2] != "UDS"), index=i, count=count))
-    return pd.DataFrame(rows), np.stack(windows)
+    return pd.DataFrame(rows), np.stack(windows), signals
+
+
+# ------------------------------------------------------------------ input options (A, B, C)
+
+INPUT = dict(train_stride=1024, augment=0, resample=0)  # set from the command line in main()
+
+
+def variant_tag(kind):
+    tag = kind
+    if INPUT["train_stride"] != 1024:
+        tag += f"_s{INPUT['train_stride']}"
+    if INPUT["augment"]:
+        tag += f"_aug{INPUT['augment']}"
+    if INPUT["resample"]:
+        tag += f"_rs{INPUT['resample']}"
+    return tag
+
+
+def finish(x):
+    """(C) Resample every window to INPUT['resample'] points after preprocessing (FFT method)."""
+    if not INPUT["resample"]:
+        return x
+    from scipy.signal import resample
+
+    return resample(x, INPUT["resample"], axis=-1).astype(np.float32)
+
+
+def overlapping(signal, stop, stride):
+    """(A) Detrended 1,024-point windows from signal[:, :stop] with the given stride (training only)."""
+    from scipy.signal import detrend
+
+    starts = range(0, stop - 1024 + 1, stride)
+    return np.stack([detrend(signal[:, s:s + 1024], axis=1, type="linear") for s in starts]).astype(np.float32)
+
+
+def augment(raw, copies, rng):
+    """(B) Session-like copies of healthy training windows, applied before preprocessing.
+
+    Each copy multiplies the spectrum of all sensors by one smooth random gain curve (a different
+    excitation spectrum, within about +-3 dB) and adds white noise at 20-40 dB SNR.
+    """
+    if copies <= 0:
+        return raw
+    n = raw.shape[-1]
+    phase = np.linspace(0, 1, n // 2 + 1)
+    out = [raw]
+    for _ in range(copies):
+        gain = np.zeros_like(phase)
+        for j in (1, 2, 3):
+            gain += rng.uniform(-0.12, 0.12) * np.cos(2 * np.pi * j * phase + rng.uniform(0, 2 * np.pi))
+        spectrum = np.fft.rfft(raw, axis=-1) * np.exp(gain)
+        copy = np.fft.irfft(spectrum, n=n, axis=-1)
+        rms = np.sqrt(np.mean(np.square(copy), axis=(1, 2), keepdims=True))
+        snr = rng.uniform(20, 40, size=(len(raw), 1, 1))
+        copy = copy + rng.standard_normal(copy.shape) * rms * 10 ** (-snr / 20)
+        out.append(copy.astype(np.float32))
+    return np.concatenate(out)
 
 
 def hb_folds(meta):
@@ -113,28 +171,36 @@ def summarise_curve(curve, name):
 def run_hb(cli, source, device, out):
     rows, states = [], []
     for regime in cli.regimes:
-        meta, raw = load_hb_regime(cli.hell_h5, regime)
+        meta, raw, signals = load_hb_regime(cli.hell_h5, regime)
         print(f"HellBridge {regime}: {meta.record_id.nunique()} recordings, {len(meta)} windows", flush=True)
         for kind in cli.preprocessing:
-            x = preprocess(raw, kind)
+            vtag = variant_tag(kind)
+            x = finish(preprocess(raw, kind))
             for fold in hb_folds(meta):
                 for name in cli.models:
                     for seed in cli.seeds:
-                        tag = f"{regime}/{kind}/{name}/train_{fold['train'][-2:]}/seed{seed}"
+                        tag = f"{regime}/{vtag}/{name}/train_{fold['train'][-2:]}/seed{seed}"
                         target = out / "hellbridge" / tag
                         if (target / "metrics.csv").is_file():
                             rows += pd.read_csv(target / "metrics.csv").to_dict("records")
                             states += pd.read_csv(target / "states.csv").to_dict("records")
                             continue
-                        print(f"=== HB {tag} fit={len(fold['fit'])} ===", flush=True)
+                        print(f"=== HB {tag} ===", flush=True)
                         _seed(seed)
                         curve = []
                         groups = {k: x[fold[k]] for k in ("cal", "healthy_test", "damage")}
-                        s, epochs, explained = train_and_score(name, x[fold["fit"]], x[fold["ref"]], groups,
+                        fit_raw = raw[fold["fit"]]
+                        if INPUT["train_stride"] != 1024:
+                            stop = int(meta.loc[fold["fit"], "index"].max() + 1) * 1024
+                            fit_raw = overlapping(signals[fold["train"]], stop, INPUT["train_stride"])
+                        fit_raw = augment(fit_raw, INPUT["augment"], np.random.default_rng(seed))
+                        x_fit = finish(preprocess(fit_raw, kind))
+                        s, epochs, explained = train_and_score(name, x_fit, x[fold["ref"]], groups,
                                                                cli.steps, source, device, curve)
                         threshold = float(np.quantile(s["cal"], 0.95, method="higher"))
                         energy = np.square(raw[np.r_[fold["healthy_test"], fold["damage"]]]).mean(axis=(1, 2))
-                        row = dict(dataset="HellBridge", regime=regime, preprocessing=kind, model=name, seed=seed,
+                        row = dict(dataset="HellBridge", regime=regime, preprocessing=vtag, model=name, seed=seed,
+                                   fit_windows=len(x_fit),
                                    train_recording=fold["train"], held_recording=fold["held"], epochs=epochs,
                                    auc=auc(s["damage"], s["healthy_test"]),
                                    recall=float((s["damage"] > threshold).mean()),
@@ -146,7 +212,7 @@ def run_hb(cli, source, device, out):
                                    explained_healthy=explained, **summarise_curve(curve, name))
                         row["flags"] = "; ".join(flags(row))
                         dstate = meta.loc[fold["damage"], "state"].to_numpy()
-                        st = [dict(row_key=tag, model=name, preprocessing=kind, regime=regime, state=ds,
+                        st = [dict(row_key=tag, model=name, preprocessing=vtag, regime=regime, state=ds,
                                    auc=auc(s["damage"][dstate == ds], s["healthy_test"])) for ds in sorted(set(dstate))]
                         _save(target, row, st, curve)
                         rows.append(row)
@@ -166,9 +232,10 @@ def run_z24(cli, source, device, out):
     rows, states = [], []
     cache = {}
     for kind in cli.preprocessing:
+        vtag = variant_tag(kind)
         for name in cli.models:
             for seed in cli.seeds:
-                tag = f"{kind}/{name}/seed{seed}"
+                tag = f"{vtag}/{name}/seed{seed}"
                 target = out / "z24" / tag
                 if (target / "metrics.csv").is_file():
                     rows += pd.read_csv(target / "metrics.csv").to_dict("records")
@@ -182,9 +249,11 @@ def run_z24(cli, source, device, out):
                     if key not in cache:
                         cache[key] = {r.record_id: subset(load_z24(Path(r.path), channels), cli.z24_windows)
                                       for r in cohort.itertuples()}
-                    windows = {k: preprocess(v, kind) for k, v in cache[key].items()}
+                    windows = {k: finish(preprocess(v, kind)) for k, v in cache[key].items()}
                     train = cohort.loc[cohort.split.eq("train")]
-                    fit, ref = split_training_windows([windows[r] for r in train.record_id])
+                    fit_raw, ref_raw = split_training_windows([cache[key][r] for r in train.record_id])
+                    fit_raw = augment(fit_raw, INPUT["augment"], np.random.default_rng(seed + index))
+                    fit, ref = finish(preprocess(fit_raw, kind)), finish(preprocess(ref_raw, kind))
                     # Validation damage records are never scored: labels are not used.
                     evaluation = cohort.loc[cohort.split.eq("test") | (cohort.split.eq("val") & cohort.label.eq(0))]
                     groups = {r.record_id: windows[r.record_id] for r in evaluation.itertuples()}
@@ -206,7 +275,7 @@ def run_z24(cli, source, device, out):
                 test = table.loc[table.split.eq("test")]
                 threshold = float(np.quantile(val_h, 0.90, method="higher"))
                 h, d = test.loc[test.label.eq(0), "score"].to_numpy(), test.loc[test.label.eq(1), "score"].to_numpy()
-                row = dict(dataset="Z24", preprocessing=kind, model=name, seed=seed, epochs=epochs,
+                row = dict(dataset="Z24", preprocessing=vtag, model=name, seed=seed, epochs=epochs,
                            auc=auc(d, h), recall=float((d > threshold).mean()),
                            fpr_healthy_test=float((h > threshold).mean()),
                            healthy_test_vs_calibration_auc=auc(h, val_h), spearman_score_energy=np.nan,
@@ -218,7 +287,7 @@ def run_z24(cli, source, device, out):
                                final_val_loss=float(last.val_loss.mean()), trivial_loss=float(last.trivial_loss.mean()))
                 row["flags"] = "; ".join(flags(row))
                 tstate = test.loc[test.label.eq(1), "state"].to_numpy()
-                st = [dict(row_key=tag, model=name, preprocessing=kind, regime="Z24", state=s_,
+                st = [dict(row_key=tag, model=name, preprocessing=vtag, regime="Z24", state=s_,
                            auc=auc(d[tstate == s_], h)) for s_ in sorted(set(tstate))]
                 table.to_csv(_mkdir(target) / "record_scores.csv", index=False)
                 _save(target, row, st, curve)
@@ -302,7 +371,12 @@ def main(argv=None):
     parser.add_argument("--z24-windows", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=0, help="0 = whole fit set (capped at 256)")
     parser.add_argument("--tranad-per-sample", action="store_true", help="use the vendored per-window TranAD trainer")
+    parser.add_argument("--train-stride", type=int, default=1024,
+                        help="(A) stride of HellBridge training windows; test windows never overlap")
+    parser.add_argument("--augment", type=int, default=0, help="(B) session-like copies per healthy training window")
+    parser.add_argument("--resample", type=int, default=0, help="(C) points per window after preprocessing, e.g. 640")
     cli = parser.parse_args(argv)
+    INPUT.update(train_stride=cli.train_stride, augment=cli.augment, resample=cli.resample)
     TRAIN.update(batch_size=cli.batch_size, tranad_batched=not cli.tranad_per_sample)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cudnn.benchmark = True

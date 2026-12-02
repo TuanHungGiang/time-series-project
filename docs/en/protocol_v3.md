@@ -37,6 +37,11 @@ each model's score direction from labelled validation records. Protocol v3 remov
   the whole fit set (at most 256 windows). TranAD is trained on whole mini-batches instead of the
   vendored one-window-at-a-time loop; `--tranad-per-sample` restores the original trainer.
   Held-out healthy loss is logged about 50 times per run.
+- Optional input variants, each reported as its own preprocessing tag: (A) HellBridge training
+  windows cut with a smaller stride inside the fit block (`--train-stride`; test windows never
+  overlap); (B) session-like copies of healthy training windows with a smooth random spectral
+  gain of about +-3 dB shared by all sensors and 20-40 dB white noise (`--augment`); (C) resampling
+  every window after preprocessing (`--resample`).
 - Primary metric: ROC AUC of damage against healthy test data. Reported with it: recall and
   healthy false-alarm rate at the calibration threshold, AUC per damage state, learning curves.
 - No detector, threshold or preprocessing is chosen from test results.
