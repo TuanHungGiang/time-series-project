@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add protocol v3.1 on Z24 (five reference channels R1V, R2V, R2L, R2T, R3V; 36 held-out healthy records): PCA-SPE, cross-sensor ridge, stability-weighted ridge and TimesNet, with record-level AUC and two-sided healthy separation; plus a HellBridge companion run of the stability-weighted ridge.
+
 - Record the 75-channel detector ladder as a negative result: no arm beat PCA-SPE (0.735) by the locked rule; cross-sensor ridge 0.761 with a wide interval and strong dependence on which healthy recording is held out.
 
 - Add a detector ladder on the 75-channel relative spectrum of HellBridge: PCA-SPE, Ledoit-Wolf Mahalanobis, nearest neighbour, MLP autoencoder, leakage-free cross-sensor ridge and excitation-masked PCA, with a locked candidate rule.

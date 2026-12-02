@@ -121,8 +121,11 @@ def fit_ae(z, device):
 
 # ------------------------------------------------------------------ cross-sensor ridge
 
-def fit_ridge_xs(lp, fit, ref, device):
-    """One ridge per (target sensor, bin); reference = mean of the other sensors (no leakage)."""
+def fit_ridge_errors(lp, fit, ref, device):
+    """One ridge per (target sensor, bin); reference = mean of the other sensors (no leakage).
+
+    Returns ``errors(idx, signed=False)``: squared (or signed) standardised prediction errors, (len(idx), C, F).
+    """
     import torch
 
     n_c = lp.shape[1]
@@ -158,16 +161,22 @@ def fit_ridge_xs(lp, fit, ref, device):
         yf = ((y[fit_t] - ym) / ys).T[..., None]
         scale.append((xf @ weights[best] - yf).square().mean(1).clamp_min(1e-6))  # F, 1
 
-    def score(idx):
+    def errors(idx, signed=False):
         idx_t = torch.as_tensor(idx, device=device)
-        err = torch.zeros(len(idx), device=device)
+        out = []
         for c, (others, xm, xs, ym, ys, weights) in enumerate(models):
             m = (total[idx_t] - t[idx_t, c]) / (n_c - 1)
             x = ((t[idx_t][:, others] - m[:, None] - xm) / xs).permute(2, 0, 1)
             y = ((t[idx_t, c] - m - ym) / ys).T[..., None]
-            err += ((x @ weights[best] - y).square() / scale[c][:, None]).mean(0)[:, 0]
-        return np.log1p((err / n_c).cpu().numpy())
-    return score, CONFIG["ridge_grid"][best], val.tolist()
+            e = (x @ weights[best] - y) / scale[c][:, None].sqrt()
+            out.append((e if signed else e.square())[..., 0].T)  # n, F
+        return torch.stack(out, 1).cpu().numpy()
+    return errors, CONFIG["ridge_grid"][best], val.tolist()
+
+
+def fit_ridge_xs(lp, fit, ref, device):
+    errors, alpha, val = fit_ridge_errors(lp, fit, ref, device)
+    return (lambda idx: np.log1p(errors(idx).mean((1, 2)))), alpha, val
 
 
 # ------------------------------------------------------------------ excitation mask
