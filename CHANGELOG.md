@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add session-invariant TimesNet training (gradient-reversal session classifier and cross-session MixStyle) with a locked decision rule on HellBridge and Z24.
+
 - Add overlapping training windows, session-like augmentation and resampling as input options for the protocol v3 baselines.
 
 - Train the protocol v3 baselines with whole-fit-set batches, batched TranAD and sparser validation logging.
