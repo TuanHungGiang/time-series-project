@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a detector ladder on the 75-channel relative spectrum of HellBridge: PCA-SPE, Ledoit-Wolf Mahalanobis, nearest neighbour, MLP autoencoder, leakage-free cross-sensor ridge and excitation-masked PCA, with a locked candidate rule.
+
 - Add the 40 against 75 channel comparison on HellBridge (TimesNet and transmissibility PCA-SPE, single and pooled training, axis-wise PCA variants), saving every window score and adding recall at fixed false-alarm rates.
 
 - Record the TimesNet blocks check (FiLM sensor levels, sensor attention) as a negative result: 0.544 against 0.570 for TimesNet over ten folds.
