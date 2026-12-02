@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add modal-feature outlier analysis on HellBridge (frequency domain decomposition, Mahalanobis distance, PCA removal of benign variation) with a locked decision rule.
+
 - Add session-invariant TimesNet training (gradient-reversal session classifier and cross-session MixStyle) with a locked decision rule on HellBridge and Z24.
 
 - Add overlapping training windows, session-like augmentation and resampling as input options for the protocol v3 baselines.
