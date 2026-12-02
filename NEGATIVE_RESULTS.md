@@ -74,6 +74,12 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Result, mean over ten folds, base/destat/itrans/both/both_pooled: damage AUC against the new session 0.570/0.559/0.556/0.544/0.534, against same-session healthy 0.487/0.522/0.455/0.457/0.367; drift AUC 0.477/0.495/0.469/0.494/0.400; new-session FPR 0.062/0.073/0.127/0.115/0.022; final held-out healthy loss 0.165/0.177/0.179/0.211/0.073. P2_NM_Z: 0.714/0.705/0.679/0.646/0.471 against the new session and 0.919/0.948/0.772/0.764/0.492 against same-session healthy. Decision rule: both 0.544 < 0.600 (base 0.570 + 0.03) and 0.646 < 0.718, no improvement. Every block lowered the mean.
 - Reading: re-injecting sensor levels raised the same-session AUC on P2_NM_Z (0.948 against 0.919) but not the new-session AUC, so the inter-sensor level a network learns from one healthy session is mostly specific to that session. Sensor attention raised held-out healthy loss and doubled the false-alarm rate on both healthy groups (0.13 against 0.06), a sign that the extra 67 thousand parameters fit the sibling recording's fit windows rather than generalising. Pooling nine recordings again lowered P2_NM_Z (0.47), as in the session-invariant check. The base rerun gave 0.570 against 0.556 and 0.567 in earlier runs of the same configuration. The advantage of pooled transmissibility PCA-SPE (0.654) therefore does not come from seeing inter-sensor levels alone and is not recovered by giving them to TimesNet trained on one session.
 
+## Detector ladder on the 75-channel relative spectrum of HellBridge
+
+- Code: `src/clmm_timesnet/spectral_ladder.py`, commit `88b376e` (protocol `docs/en/protocol_spectral_ladder.md` with amendment 1: cross-sensor ridge on CPU after a CUDA error), Kaggle, ten folds, pooled fit on nine healthy recordings, 75 channels.
+- Result, mean over ten folds, pca/msd/knn/mlp_ae/ridge_xs/pca_excite/pca_excite_as: damage AUC against the new session 0.735/0.734/0.697/0.731/0.761/0.641/0.637; recall at 10% false alarms 0.398/0.397/0.342/0.422/0.453/0.234/0.299; drift AUC 0.579/0.581/0.612/0.639/0.642/0.496/0.485. Rule: no arm is a candidate. ridge_xs was +0.026 (95% bootstrap interval -0.027 to +0.083, above pca in 6/10 folds), mlp_ae -0.004 (6/10), msd -0.001, knn -0.038, the excitation masks -0.095 and -0.098. `pca` reproduced 0.735.
+- Reading: the cross-sensor ridge (reference without the target sensor) gained where the held-out recording is UDS 02 (mean 0.876 against 0.778 for pca) and lost where it is UDS 01 (0.645 against 0.692), with drift AUC 0.88-0.94 on the three SM folds held out at UDS 01. It reacts to the difference between the two healthy recordings more than PCA does. Each regime's UDS 02 was recorded on 2020-09-22, before any damage state, and UDS 01 on a damage day, so the gain on the UDS 02 folds may partly reflect the measurement date rather than damage; this cannot be separated on HellBridge. The response-based excitation mask kept a median of 9 of 75 bins (about 25 on P2_NM_Z) and removed useful information; the shaker-based oracle did no better, so weighting by excitation in this form does not help. The MLP autoencoder raised P1 and lowered P2. By the protocol, the evidence for a deep model on this representation is weak.
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -119,3 +125,12 @@ AUC trôi 0,477/0,495/0,469/0,494/0,400; FPR buổi mới 0,062/0,073/0,127/0,11
 không tăng AUC so với buổi mới, nên mức năng lượng giữa các sensor mà mạng học từ một buổi chủ yếu là đặc trưng của buổi đó. Attention giữa sensor làm
 loss healthy giữ lại tăng và FPR trên cả hai nhóm healthy tăng gấp đôi (0,13 so với 0,06). Gộp 9 recording lại làm P2_NM_Z giảm (0,47). Base chạy lại
 cho 0,570, so với 0,556 và 0,567 ở các lần trước. Lợi thế của PCA transmissibility gộp (0,654) không đến từ riêng việc thấy mức giữa các sensor.
+
+**Bậc thang detector trên phổ tương đối 75 kênh HellBridge** (commit `88b376e`, sửa đổi 1: ridge chạy CPU; 10 fold, fit gộp 9 recording). Trung bình 10 fold
+pca/msd/knn/mlp_ae/ridge_xs/pca_excite/pca_excite_as: AUC hư hỏng so với buổi mới 0,735/0,734/0,697/0,731/0,761/0,641/0,637; recall tại FPR 10%
+0,398/0,397/0,342/0,422/0,453/0,234/0,299; AUC trôi 0,579/0,581/0,612/0,639/0,642/0,496/0,485. Không nhánh nào là ứng viên: ridge_xs +0,026 (khoảng tin
+cậy bootstrap −0,027 đến +0,083, hơn pca 6/10 fold), mlp_ae −0,004, mặt nạ kích thích −0,10. Ridge dự đoán chéo thắng khi recording giữ lại là UDS 02
+(0,876 so với 0,778) và thua khi là UDS 01 (0,645 so với 0,692, AUC trôi 0,88–0,94 ở ba fold SM), tức nhạy với khác biệt giữa hai buổi healthy hơn PCA.
+UDS 02 đo ngày 2020-09-22 trước mọi trạng thái hư hỏng, UDS 01 đo vào ngày hư hỏng, nên phần lợi ở fold UDS 02 có thể một phần do ngày đo; trên HellBridge
+không tách được. Mặt nạ kích thích chỉ giữ trung vị 9/75 bin và làm mất thông tin; bản dùng `AS` cũng không hơn. Theo protocol, bằng chứng cho model học sâu
+trên biểu diễn này còn yếu.
