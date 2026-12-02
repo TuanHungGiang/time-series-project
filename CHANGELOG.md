@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the 40 against 75 channel comparison on HellBridge (TimesNet and transmissibility PCA-SPE, single and pooled training, axis-wise PCA variants), saving every window score and adding recall at fixed false-alarm rates.
+
 - Record the TimesNet blocks check (FiLM sensor levels, sensor attention) as a negative result: 0.544 against 0.570 for TimesNet over ten folds.
 
 - Add TimesNet with re-injected sensor levels (FiLM from relative log standard deviations) and iTransformer-style sensor attention on HellBridge, with a locked decision rule.
