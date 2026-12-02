@@ -68,6 +68,13 @@ P2_NM_Z folds. `aux_knn` counts as an improvement if
 Other arms are ablations and do not change the verdict. A failure goes to `NEGATIVE_RESULTS.md`.
 The split of the earlier papers (healthy test from the training recordings) is not used here.
 
+## Amendment 1 (before any result)
+
+Training and embedding may run on CUDA (`--device cuda`) to shorten the Kaggle run. On CUDA,
+deterministic algorithms are requested with `warn_only`, so repeated runs can differ slightly
+in the last digits. Data, model, schedule, scores, thresholds and the decision rule are
+unchanged. No result of this check had been produced when this was written.
+
 ## Tiếng Việt
 
 Mọi detector đến nay, học từ dữ liệu hay dựa trên vật lý, đều coi một recording healthy mới của
@@ -89,3 +96,7 @@ calibration của recording healthy còn lại cùng regime.
 **Luật quyết định:** như phép thử FDD, so với TimesNet `single` (0,567 trung bình 10 fold; 0,718 trên P2_NM_Z). `aux_knn`
 là cải tiến nếu AUC hư hỏng so với buổi mới trung bình ≥ 0,617 **và** trung bình P2_NM_Z ≥ 0,718. Thất bại thì ghi vào
 `NEGATIVE_RESULTS.md`. Không dùng split của các bài trước.
+
+**Sửa đổi 1** (trước khi có bất kỳ kết quả nào): cho phép train và tính embedding trên CUDA (`--device cuda`) để chạy nhanh hơn trên
+Kaggle. Trên GPU, kết quả giữa các lần chạy có thể lệch nhẹ ở chữ số cuối. Dữ liệu, model, lịch train, cách chấm điểm, ngưỡng và luật
+quyết định giữ nguyên.
