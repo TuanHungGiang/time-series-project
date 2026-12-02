@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add TimesNet with re-injected sensor levels (FiLM from relative log standard deviations) and iTransformer-style sensor attention on HellBridge, with a locked decision rule.
+
 - Add stage 1 of the transmissibility detector protocol: PCA-SPE, Mahalanobis, kNN, autoencoder and finer-resolution variants on HellBridge, with the Z24 confirmation rule fixed in advance.
 
 - Add TimesNet with nearest-neighbour scoring on encoder embeddings and fusion with pooled transmissibility PCA-SPE on HellBridge, with a locked decision rule.
