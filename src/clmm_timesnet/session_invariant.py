@@ -22,7 +22,7 @@ from .benchmark_v2 import preprocess
 from .step0_sanity import git_commit, write_provenance
 
 ARMS = ("single", "pooled", "invariant")
-CONFIG = dict(steps=1000, batch_cap=256, lr=1e-3, lam=0.05, mix_p=0.5, mix_alpha=0.1,
+CONFIG = dict(steps=1000, batch_cap=256, amp=False, lr=1e-3, lam=0.05, mix_p=0.5, mix_alpha=0.1,
               preprocessing="bandpass_rms", hb_quantile=0.95, z24_quantile=0.90)
 RULE = dict(primary="drift AUC invariant <= pooled - 0.10",
             secondary="damage AUC invariant >= pooled + 0.03 and new-session FPR lower")
@@ -96,28 +96,47 @@ def fit_timesnet(source, fit, sessions, ref, arm, device, seed, curve):
     batch = min(len(fit), CONFIG["batch_cap"])
     steps = CONFIG["steps"]
     every = max(1, steps // 50)
-    for step in range(1, steps + 1):
-        model.train()
+    amp = bool(CONFIG["amp"]) and device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
+
+    def train_step(step, use_amp):
         idx = rng.choice(len(fit), size=batch, replace=False) if batch < len(fit) else np.arange(len(fit))
         values = x_all[idx]
         state.update(capture=invariant, sess=sessions[idx])
         optimizer.zero_grad(set_to_none=True)
-        recon = (values - source.model_forward("timesnet", model, values)).square().mean()
-        loss, adv, acc = recon, np.nan, np.nan
-        if invariant:
-            feats = state["feats"]
-            pooled = torch.cat([feats.mean(dim=1), feats.std(dim=1)], dim=1)
-            lam = CONFIG["lam"] * (2 / (1 + math.exp(-10 * step / steps)) - 1)
-            logits = head(reverse.apply(pooled, lam))
-            target = s_all[torch.as_tensor(idx, device=device)]
-            adv_t = nn.functional.cross_entropy(logits, target)
-            loss = recon + adv_t
-            adv = float(adv_t.detach())
-            acc = float((logits.argmax(1) == target).float().mean())
-        loss.backward()
+        with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
+            recon = (values - source.model_forward("timesnet", model, values)).float().square().mean()
+            loss, adv, acc = recon, np.nan, np.nan
+            if invariant:
+                feats = state["feats"].float()
+                pooled = torch.cat([feats.mean(dim=1), feats.std(dim=1)], dim=1)
+                lam = CONFIG["lam"] * (2 / (1 + math.exp(-10 * step / steps)) - 1)
+                logits = head(reverse.apply(pooled, lam)).float()
+                target = s_all[torch.as_tensor(idx, device=device)]
+                adv_t = nn.functional.cross_entropy(logits, target)
+                loss = recon + adv_t
+                adv = float(adv_t.detach())
+                acc = float((logits.argmax(1) == target).float().mean())
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
         nn.utils.clip_grad_norm_(params, 5.0)
-        optimizer.step()
+        scaler.step(optimizer)
+        scaler.update()
         state.update(capture=False, feats=None)
+        return recon, adv, acc
+
+    for step in range(1, steps + 1):
+        model.train()
+        if step == 1 and amp:
+            try:
+                recon, adv, acc = train_step(step, True)
+            except RuntimeError as error:  # e.g. half-precision FFT not supported for this length
+                print(f"  AMP failed ({str(error).splitlines()[0][:120]}); continuing in fp32", flush=True)
+                amp = False
+                scaler = torch.amp.GradScaler("cuda", enabled=False)
+                recon, adv, acc = train_step(step, False)
+        else:
+            recon, adv, acc = train_step(step, amp)
         if step == 1 or step == steps or step % every == 0:
             model.eval()
             with torch.no_grad():
@@ -330,12 +349,15 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=20270905)
     parser.add_argument("--z24-windows", type=int, default=8)
     parser.add_argument("--steps", type=int, default=CONFIG["steps"], help="locked at 1000; change only for smoke tests")
+    parser.add_argument("--batch-cap", type=int, default=CONFIG["batch_cap"],
+                        help="windows per update (amendment 1 of the protocol: 64)")
+    parser.add_argument("--amp", action="store_true", help="fp16 autocast on CUDA (amendment 1); falls back to fp32")
     parser.add_argument("--report-only", action="store_true")
     cli = parser.parse_args(argv)
     if cli.report_only:
         report(cli.out)
         return
-    CONFIG["steps"] = cli.steps
+    CONFIG.update(steps=cli.steps, batch_cap=cli.batch_cap, amp=cli.amp)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cudnn.benchmark = True
     sys.path.insert(0, str(cli.baseline_dir.resolve()))

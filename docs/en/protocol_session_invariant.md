@@ -58,6 +58,22 @@ The method counts as an improvement only if both hold. Z24 is reported as a repl
 differences below the rule's margins are treated as no effect. A failed check goes to
 `NEGATIVE_RESULTS.md`.
 
+## Amendment 1 (before any HellBridge result was seen)
+
+The first Kaggle run (commit d0ea780) was stopped after about 80 minutes: each pooled TimesNet
+model with 225 windows per update needed about 30 minutes, so the ten folds would have taken
+about seven hours. Only two `single` HellBridge folds had finished and no HellBridge or Z24
+result was inspected. Changes, applied to every arm alike:
+
+- batch of 64 windows per update instead of the whole fit set (`--batch-cap 64`), still 1,000 updates;
+- fp16 autocast with gradient scaling on CUDA (`--amp`); a run falls back to fp32 if the first step fails;
+- HellBridge only. The Z24 part is dropped from this check because each Z24 group model is trained
+  on one or two records (24 training records over 18 groups), so the session terms have at most two
+  sessions to work with. Z24 moves to a separate protocol (v3.1) with one model per excitation on
+  the five reference channels.
+
+The decision rule is unchanged.
+
 ## Tiếng Việt
 
 Theo protocol v3, mọi baseline đều coi buổi healthy mới là bất thường (TimesNet tách recording
@@ -82,3 +98,10 @@ hỏng cùng regime. Ngưỡng là phân vị 95 của cửa sổ calibration tr
 `invariant` thấp hơn `pooled` ít nhất 0,10; (2) phụ: AUC hư hỏng so với buổi mới cao hơn ít nhất
 0,03 và FPR buổi mới thấp hơn. Chỉ tính là cải tiến khi cả hai đạt. Z24 là kiểm chứng lặp lại, không
 đổi kết luận HellBridge. Thất bại thì ghi vào `NEGATIVE_RESULTS.md`.
+
+**Sửa đổi 1** (trước khi xem bất kỳ kết quả HellBridge nào): lượt chạy đầu (commit d0ea780) bị dừng sau
+khoảng 80 phút vì mỗi model pooled 225 cửa sổ mỗi bước mất khoảng 30 phút. Mới xong 2 fold `single`, chưa xem
+kết quả nào. Thay đổi áp dụng như nhau cho mọi nhánh: batch 64 cửa sổ mỗi bước (vẫn 1.000 bước); fp16 trên
+CUDA (`--amp`), tự quay về fp32 nếu bước đầu lỗi; chỉ chạy HellBridge, vì mỗi model Z24 chỉ có 1–2 record nên
+các thành phần buổi đo không có tác dụng; Z24 chuyển sang protocol v3.1 (mỗi kiểu kích thích một model trên 5
+kênh tham chiếu). Luật quyết định giữ nguyên.
