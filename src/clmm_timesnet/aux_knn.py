@@ -3,7 +3,7 @@
 Protocol: docs/en/protocol_aux_knn.md. Transfers the anomalous-sound-detection recipe (classify
 meta-labels of normal data with an angular-margin head, score by cosine kNN to normal
 references) to bridge vibration, with (regime, sensor) as the meta-label of a single-channel
-spectrum. Layout and folds: ``multi_session.py``. CPU, deterministic.
+spectrum. Layout and folds: ``multi_session.py``. Deterministic on CPU; CUDA allowed by amendment 1.
 """
 
 import argparse
@@ -52,25 +52,25 @@ class Encoder:
         return nn.Sequential(*layers, nn.Flatten(), nn.Linear(width * length, embed))
 
 
-def train(x, y, classes, seed):
+def train(x, y, classes, seed, device="cpu"):
     """x (N, F) spectra, y (N,) class index. Returns (encoder, normalised class weights)."""
     import torch
     import torch.nn.functional as F
 
     torch.manual_seed(seed)
-    torch.use_deterministic_algorithms(True)
-    encoder = Encoder.build(x.shape[1], CONFIG["embed"])
-    weight = torch.nn.Parameter(torch.randn(classes, CONFIG["embed"]) * 0.01)
+    torch.use_deterministic_algorithms(True, warn_only=device != "cpu")
+    encoder = Encoder.build(x.shape[1], CONFIG["embed"]).to(device)
+    weight = torch.nn.Parameter((torch.randn(classes, CONFIG["embed"]) * 0.01).to(device))
     scale = math.sqrt(2) * math.log(max(classes - 1, 2))  # fixed AdaCos
     params = list(encoder.parameters()) + [weight]
     opt = torch.optim.AdamW(params, lr=CONFIG["lr"], weight_decay=CONFIG["weight_decay"])
-    xt, yt = torch.from_numpy(x)[:, None], torch.from_numpy(y).long()
+    xt, yt = torch.from_numpy(x)[:, None].to(device), torch.from_numpy(y).long().to(device)
     gen = torch.Generator().manual_seed(seed)
     encoder.train()
     for epoch in range(CONFIG["epochs"]):
         order, total = torch.randperm(len(xt), generator=gen), 0.0
         for a in range(0, len(xt), CONFIG["batch"]):
-            idx = order[a:a + CONFIG["batch"]]
+            idx = order[a:a + CONFIG["batch"]].to(device)
             if len(idx) < 2:
                 continue
             logits = scale * F.normalize(encoder(xt[idx]), dim=1) @ F.normalize(weight, dim=1).T
@@ -78,21 +78,21 @@ def train(x, y, classes, seed):
             opt.zero_grad()
             loss.backward()
             opt.step()
-            total += float(loss) * len(idx)
+            total += float(loss.detach()) * len(idx)
         if epoch in (0, CONFIG["epochs"] - 1):
             print(f"    epoch {epoch + 1}: loss {total / len(xt):.3f}", flush=True)
     encoder.eval()
-    return encoder, F.normalize(weight.detach(), dim=1).numpy()
+    return encoder, F.normalize(weight.detach(), dim=1).cpu().numpy()
 
 
-def embed(encoder, x, chunk=4096):
+def embed(encoder, x, chunk=4096, device="cpu"):
     import torch
     import torch.nn.functional as F
 
     out = []
     with torch.no_grad():
         for a in range(0, len(x), chunk):
-            out.append(F.normalize(encoder(torch.from_numpy(x[a:a + chunk])[:, None]), dim=1).numpy())
+            out.append(F.normalize(encoder(torch.from_numpy(x[a:a + chunk])[:, None].to(device)), dim=1).cpu().numpy())
     return np.concatenate(out)
 
 
@@ -145,8 +145,8 @@ def run(cli):
                 y = np.tile(np.arange(channels), (len(fit), 1))
             print(f"  {held} {name}: {len(pool)} recordings, {len(fit) * channels} samples, {len(classes)} classes",
                   flush=True)
-            encoder, weight = train(spec[fit].reshape(-1, bins), y.reshape(-1), len(classes), CONFIG["seed"])
-            emb = {k: embed(encoder, spec[v].reshape(-1, bins)).reshape(len(v), channels, -1)
+            encoder, weight = train(spec[fit].reshape(-1, bins), y.reshape(-1), len(classes), CONFIG["seed"], cli.device)
+            emb = {k: embed(encoder, spec[v].reshape(-1, bins), device=cli.device).reshape(len(v), channels, -1)
                    for k, v in dict(ref=ref, **groups).items()}
             refs = [emb["ref"][:, c] for c in range(channels)]
             cls = np.array([classes[(regime, c)] if name == "aux" else c for c in range(channels)])
@@ -210,14 +210,18 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=Path("/kaggle/working/aux_knn"))
     parser.add_argument("--part", default="0/1", help="k/n: run every n-th held-out recording from k")
     parser.add_argument("--threads", type=int, default=0, help="torch CPU threads (0 = all cores)")
+    parser.add_argument("--device", default="cpu", help="cpu or cuda (protocol amendment 1)")
     parser.add_argument("--report-only", action="store_true")
     cli = parser.parse_args(argv)
     if not cli.report_only:
+        import os
+
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
         import torch
 
         torch.set_num_threads(cli.threads or max(1, (__import__("os").cpu_count() or 1)))
         write_provenance(cli.out, protocol="docs/en/protocol_aux_knn.md", rule=RULE, comparator=COMPARATOR,
-                         config=CONFIG, spectrum=dict(fs=FS, nperseg=NPERSEG, fmin=FMIN, fmax=FMAX),
+                         config=CONFIG, device=cli.device, spectrum=dict(fs=FS, nperseg=NPERSEG, fmin=FMIN, fmax=FMAX),
                          hell_h5=str(cli.hell_h5))
         run(cli)
     report(cli.out)
