@@ -58,6 +58,13 @@ used.
 TimesNet is not rerun. Linear algebra of `ridge_xs` and `mlp_ae` runs on CUDA when available,
 the rest on CPU.
 
+## Amendment 1 (after the first fold, before any ridge result)
+
+On Kaggle the batched CUDA solve of `ridge_xs` stopped with an illegal memory access in MAGMA
+(`sgetrf_batched`) after the first fold's `pca`, `msd`, `knn` and `mlp_ae`. `ridge_xs` now runs
+on CPU; nothing else changes and finished arms are kept. Tiếng Việt: `ridge_xs` chuyển sang CPU vì
+lỗi bộ nhớ CUDA trong MAGMA; các nhánh khác giữ nguyên.
+
 ## Rule
 
 An arm is a **candidate** if, over the ten folds, (1) its mean damage AUC against the new

@@ -221,7 +221,8 @@ def run(cli):
                 s = {g: f(std(rel[i])) for g, i in groups.items()}
                 extra["final_train_loss"] = loss
             else:
-                f, alpha, val = fit_ridge_xs(lp, fit, ref, device)
+                # amendment 1: CPU, batched CUDA solve (MAGMA) failed with an illegal memory access on Kaggle
+                f, alpha, val = fit_ridge_xs(lp, fit, ref, torch.device("cpu"))
                 s = {g: f(i) for g, i in groups.items()}
                 extra.update(alpha=alpha, ref_mse=min(val))
             save(cli.out, held, regime, arm, s, dstate, extra)
