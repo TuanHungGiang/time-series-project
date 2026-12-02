@@ -61,6 +61,12 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Sensor-classification accuracy (healthy only) was 0.16 on calibration windows and 0.11 on the new session averaged over regimes, 0.60 and 0.48 on P2_NM_Z: under the sine sweep a single-channel spectrum hardly identifies its sensor, so the auxiliary task was not learned there.
 - Reading: the learned embeddings separate the two healthy recordings more than the raw spectra do (drift 0.64-0.73 against 0.45), and on the four P1 folds they rank the new healthy recording above the damaged ones (AUC 0.15-0.41). The untrained spectral kNN keeps the new-session false-alarm rate near the nominal 5% (0.072) but does not detect damage (0.519). The meta-label recipe does not transfer when the meta-label cannot be learned from one channel and the only healthy references of the regime come from one session.
 
+## TimesNet with nearest-neighbour scoring and score fusion on HellBridge
+
+- Code: `src/clmm_timesnet/timesnet_plus.py`, commit `96a9cab` (protocol `docs/en/protocol_timesnet_plus.md`), Kaggle two T4, seed 20270905, 64-window batches with fp16, ten folds of `multi_session.py`.
+- Result, mean over ten folds, single_mse/single_knn/pooled_knn/trans_pca/fusion: damage AUC against the new session 0.556/0.489/0.499/0.654/0.647, against same-session healthy 0.491/0.413/0.411/0.683/0.624; drift AUC 0.488/0.488/0.463/0.587/0.562; new-session FPR 0.098/0.170/0.117/0.165/0.187; recall 0.129/0.179/0.124/0.339/0.355. P2_NM_Z: 0.700/0.581/0.636/0.692/0.685. Decision rule: fusion 0.647 < 0.684 (better component 0.654 + 0.03) and 0.685 < 0.718, no improvement. kNN on TimesNet embeddings was below reconstruction MSE, single and pooled.
+- Reading: averaging the two standardised scores diluted the transmissibility score with a weaker one. Pooled transmissibility PCA-SPE alone reproduced its earlier CPU result (0.654, deterministic) and was above TimesNet reconstruction in nine of ten folds (0.54-0.80 against 0.46-0.71), with damage AUC 0.93 for DS2, 0.80 for DS8 and 0.74 for DS1 but 0.45-0.57 for DS4-DS7. This was not the primary arm of any locked rule on HellBridge, so it is recorded as an observation; on Z24 the same input gave 0.64-0.67 against the new record (`z24_multi_condition.py`).
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -90,3 +96,11 @@ so với buổi mới 0,456/0,447/0,430/0,519; so với healthy cùng buổi 0,5
 kênh gần như không cho biết sensor nào, nên nhiệm vụ phụ không học được. Embedding học được còn tách hai recording healthy mạnh hơn phổ gốc (trôi
 0,64–0,73 so với 0,45), và ở 4 fold P1 xếp recording healthy mới cao hơn recording hư hỏng (AUC 0,15–0,41). kNN trên phổ không train giữ FPR buổi
 mới gần mức 5% danh định (0,072) nhưng không phát hiện được hư hỏng (0,519).
+
+**TimesNet với chấm điểm kNN và gộp điểm trên HellBridge** (commit `96a9cab`, 10 fold, 1 seed). Trung bình 10 fold single_mse/single_knn/
+pooled_knn/trans_pca/fusion: AUC hư hỏng so với buổi mới 0,556/0,489/0,499/0,654/0,647; so với healthy cùng buổi 0,491/0,413/0,411/0,683/0,624;
+FPR buổi mới 0,098/0,170/0,117/0,165/0,187; recall 0,129/0,179/0,124/0,339/0,355. P2_NM_Z: 0,700/0,581/0,636/0,692/0,685. Luật quyết định không
+đạt (0,647 < 0,684; 0,685 < 0,718). kNN trên embedding TimesNet kém hơn MSE tái tạo. Lấy trung bình hai điểm làm loãng điểm transmissibility bằng
+một điểm yếu hơn. Riêng PCA transmissibility gộp 9 recording lặp lại đúng kết quả CPU trước (0,654, xác định) và cao hơn TimesNet ở 9/10 fold
+(0,54–0,80 so với 0,46–0,71); DS2 0,93, DS8 0,80, DS1 0,74 nhưng DS4–DS7 chỉ 0,45–0,57. Đây không phải nhánh chính của luật nào trên HellBridge
+nên chỉ ghi là quan sát; trên Z24 cùng đầu vào cho 0,64–0,67 so với record mới.
