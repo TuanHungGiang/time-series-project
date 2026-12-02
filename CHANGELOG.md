@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add TimesNet with nearest-neighbour scoring on encoder embeddings and fusion with pooled transmissibility PCA-SPE on HellBridge, with a locked decision rule.
+
 - Add auxiliary sensor classification with nearest-neighbour scoring on HellBridge (anomalous-sound-detection recipe: AdaCos head on (regime, sensor) labels, cosine kNN) with a locked decision rule.
 
 - Add modal-feature outlier analysis on HellBridge (frequency domain decomposition, Mahalanobis distance, PCA removal of benign variation) with a locked decision rule.
