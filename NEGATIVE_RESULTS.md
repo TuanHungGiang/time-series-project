@@ -67,6 +67,13 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Result, mean over ten folds, single_mse/single_knn/pooled_knn/trans_pca/fusion: damage AUC against the new session 0.556/0.489/0.499/0.654/0.647, against same-session healthy 0.491/0.413/0.411/0.683/0.624; drift AUC 0.488/0.488/0.463/0.587/0.562; new-session FPR 0.098/0.170/0.117/0.165/0.187; recall 0.129/0.179/0.124/0.339/0.355. P2_NM_Z: 0.700/0.581/0.636/0.692/0.685. Decision rule: fusion 0.647 < 0.684 (better component 0.654 + 0.03) and 0.685 < 0.718, no improvement. kNN on TimesNet embeddings was below reconstruction MSE, single and pooled.
 - Reading: averaging the two standardised scores diluted the transmissibility score with a weaker one. Pooled transmissibility PCA-SPE alone reproduced its earlier CPU result (0.654, deterministic) and was above TimesNet reconstruction in nine of ten folds (0.54-0.80 against 0.46-0.71), with damage AUC 0.93 for DS2, 0.80 for DS8 and 0.74 for DS1 but 0.45-0.57 for DS4-DS7. This was not the primary arm of any locked rule on HellBridge, so it is recorded as an observation; on Z24 the same input gave 0.64-0.67 against the new record (`z24_multi_condition.py`).
 
+## TimesNet with re-injected sensor levels and sensor attention on HellBridge
+
+- Code: `src/clmm_timesnet/timesnet_blocks.py`, commit `e453e66` (protocol `docs/en/protocol_timesnet_blocks.md`), Kaggle two T4, seed 20270905, 1,000 updates of 64 windows with fp16, ten folds of `multi_session.py`.
+- Method: block 1 (`destat`) feeds the relative log standard deviation of each sensor, removed by TimesNet's per-window normalisation, back into every layer by FiLM; block 2 (`itrans`) adds one iTransformer layer over the 40 sensor tokens as a residual to the normalised input. Both start as the identity.
+- Result, mean over ten folds, base/destat/itrans/both/both_pooled: damage AUC against the new session 0.570/0.559/0.556/0.544/0.534, against same-session healthy 0.487/0.522/0.455/0.457/0.367; drift AUC 0.477/0.495/0.469/0.494/0.400; new-session FPR 0.062/0.073/0.127/0.115/0.022; final held-out healthy loss 0.165/0.177/0.179/0.211/0.073. P2_NM_Z: 0.714/0.705/0.679/0.646/0.471 against the new session and 0.919/0.948/0.772/0.764/0.492 against same-session healthy. Decision rule: both 0.544 < 0.600 (base 0.570 + 0.03) and 0.646 < 0.718, no improvement. Every block lowered the mean.
+- Reading: re-injecting sensor levels raised the same-session AUC on P2_NM_Z (0.948 against 0.919) but not the new-session AUC, so the inter-sensor level a network learns from one healthy session is mostly specific to that session. Sensor attention raised held-out healthy loss and doubled the false-alarm rate on both healthy groups (0.13 against 0.06), a sign that the extra 67 thousand parameters fit the sibling recording's fit windows rather than generalising. Pooling nine recordings again lowered P2_NM_Z (0.47), as in the session-invariant check. The base rerun gave 0.570 against 0.556 and 0.567 in earlier runs of the same configuration. The advantage of pooled transmissibility PCA-SPE (0.654) therefore does not come from seeing inter-sensor levels alone and is not recovered by giving them to TimesNet trained on one session.
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -104,3 +111,11 @@ FPR buổi mới 0,098/0,170/0,117/0,165/0,187; recall 0,129/0,179/0,124/0,339/0
 một điểm yếu hơn. Riêng PCA transmissibility gộp 9 recording lặp lại đúng kết quả CPU trước (0,654, xác định) và cao hơn TimesNet ở 9/10 fold
 (0,54–0,80 so với 0,46–0,71); DS2 0,93, DS8 0,80, DS1 0,74 nhưng DS4–DS7 chỉ 0,45–0,57. Đây không phải nhánh chính của luật nào trên HellBridge
 nên chỉ ghi là quan sát; trên Z24 cùng đầu vào cho 0,64–0,67 so với record mới.
+
+**TimesNet với mức sensor đưa lại và attention giữa sensor trên HellBridge** (commit `e453e66`, 10 fold, 1 seed). Trung bình 10 fold
+base/destat/itrans/both/both_pooled: AUC hư hỏng so với buổi mới 0,570/0,559/0,556/0,544/0,534; so với healthy cùng buổi 0,487/0,522/0,455/0,457/0,367;
+AUC trôi 0,477/0,495/0,469/0,494/0,400; FPR buổi mới 0,062/0,073/0,127/0,115/0,022. P2_NM_Z: 0,714/0,705/0,679/0,646/0,471. Luật quyết định không đạt
+(0,544 < 0,600; 0,646 < 0,718); khối nào cũng làm trung bình giảm. Đưa lại mức sensor làm AUC cùng buổi trên P2_NM_Z tăng (0,948 so với 0,919) nhưng
+không tăng AUC so với buổi mới, nên mức năng lượng giữa các sensor mà mạng học từ một buổi chủ yếu là đặc trưng của buổi đó. Attention giữa sensor làm
+loss healthy giữ lại tăng và FPR trên cả hai nhóm healthy tăng gấp đôi (0,13 so với 0,06). Gộp 9 recording lại làm P2_NM_Z giảm (0,47). Base chạy lại
+cho 0,570, so với 0,556 và 0,567 ở các lần trước. Lợi thế của PCA transmissibility gộp (0,654) không đến từ riêng việc thấy mức giữa các sensor.

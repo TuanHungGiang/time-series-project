@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the TimesNet blocks check (FiLM sensor levels, sensor attention) as a negative result: 0.544 against 0.570 for TimesNet over ten folds.
+
 - Add TimesNet with re-injected sensor levels (FiLM from relative log standard deviations) and iTransformer-style sensor attention on HellBridge, with a locked decision rule.
 
 - Add stage 1 of the transmissibility detector protocol: PCA-SPE, Mahalanobis, kNN, autoencoder and finer-resolution variants on HellBridge, with the Z24 confirmation rule fixed in advance.
