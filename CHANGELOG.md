@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `clmm_head_split.py` (protocol `docs/en/protocol_clmm_head_split.md`): the manuscript's ten-seed CLMM-Net run with the whitening head also fitted on complete input and the score split into whitened energy, error change and adapter, with a locked rule for loss specificity and component contributions.
+
 - Add `timesnet_spectral_head.py` (protocol `docs/en/protocol_timesnet_spectral_head.md`): TimesNet scored by the squared Hellinger distance between unit-power Welch spectra (0.5-30 Hz) of window and reconstruction, against the MSE head on the same weights, one seed, with Z24 within-setup AUROC.
 
 - Record the TimesNet EADP improvement run (code 1f2650c, Kaggle, 3 seeds): no arm passes. Z24 AUROC base/long/whiten/long_whiten 0.714/0.703/0.622/0.598; HellBridge 0.932/0.901/0.944/0.918. TimesNet stays as is.
