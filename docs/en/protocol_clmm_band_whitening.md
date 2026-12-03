@@ -45,6 +45,10 @@ the fixed Z24 AUC references at 30% and 50% and maintain HellBridge within
 recall at the existing FPR bounds. A gain shared with the diagonal arm is
 evidence for the bandwise score rather than the cross-channel metric.
 
+Every epoch logs training MSE and healthy-reference MSE to CSV. Validation
+logging leaves the fixed five-epoch training and checkpoint unchanged.
+The four scoring arms share that training curve.
+
 ## Tiếng Việt
 
 Thử whitening phần dư riêng theo dải tần trên cùng TimesNet, split và mask.
@@ -53,4 +57,5 @@ Dùng một cấu hình chung trên hai cầu. Lượt đầu chạy một seed,
 chạy đúng ba seed và đối chiếu AUROC với các mốc Z24 đã có. Báo cáo thêm BA,
 FPR, recall ở ngưỡng validation và recall đọc trên ROC tại giới hạn FPR cũ.
 Giá trị 3 seed từ bản thảo nằm trong bảng đối chiếu riêng, bên cạnh chênh lệch
-ghép cặp tính trực tiếp từ lượt chạy mới.
+ghép cặp tính trực tiếp từ lượt chạy mới. CSV lưu MSE train và healthy
+reference của TimesNet theo epoch, dùng chung cho bốn cách chấm điểm.

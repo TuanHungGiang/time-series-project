@@ -1,5 +1,7 @@
 # Current research state
 
+The standalone band whitening run now saves train and healthy-reference MSE for each epoch without changing the checkpoint or four scoring arms.
+
 The band-residual whitening trial compares manuscript TimesNet MSE and broadband whitening with bandwise diagonal and whitened energy on shared 1,024-point windows and masks. One-seed Kaggle results are pending. See `docs/en/protocol_clmm_band_whitening.md`.
 
 Step 0 of the mask-robust scoring plan is in `src/clmm_timesnet/step0_sanity.py`. The `whitening` subcommand fits the CLMM residual metric for the empty mask as well, because the existing diagonal and whitened heads fall back to the adapter-MSE score when no sensor is missing. Masked conditions are unchanged. The `pca` subcommand audits the HellBridge PCA-SPE recall drop. It reports, per mask, healthy score level, fill values, the residual share of the removed axes, sensor dominance, and an observed-axes-only variant. Real-data results are pending.

@@ -9,7 +9,9 @@ import numpy as np
 import pandas as pd
 import torch
 
+from .baseline_validation import validation_callback
 from .clmm_head_split import CONDITIONS, DATASETS, SEEDS
+from .data.hellbridge import Normalizer
 from .hellbridge_spectral_kaggle import (
     CORRELATION_SHRINKAGE,
     INPUT as HELL_INPUT,
@@ -82,8 +84,8 @@ class ResidualBands:
 class BandWhiteningBlock:
     columns = HEADS
 
-    def __init__(self, fit, reference, seed, args, device, _group):
-        self.detector = Detector(fit, reference, seed, args, device)
+    def __init__(self, fit, reference, seed, args, device, _group, detector=None):
+        self.detector = detector if detector is not None else Detector(fit, reference, seed, args, device)
         self.device = device
         self.fit = torch.as_tensor(self.prepare(fit)[0], device=device)
         self.reference = torch.as_tensor(self.prepare(reference)[0], device=device)
@@ -127,13 +129,32 @@ class BandWhiteningBlock:
         return np.column_stack((normalized, (self.energy(residual, broad, bands) - center) / scale))
 
 
+def fit_logged_block(fit, reference, group_seed, args, device, group, dataset, losses, loss_path):
+    xref = Normalizer.fit(fit).transform(reference)
+    record = validation_callback(losses, dataset, group, args.seed, HEADS[0], xref,
+                                 args.batch_size, device, source=None)
+
+    def log(epoch, train_loss, model):
+        record(epoch, train_loss, model)
+        write_table(pd.DataFrame(losses), loss_path)
+
+    detector = Detector(fit, reference, group_seed, args, device, epoch_callback=log)
+    return BandWhiteningBlock(fit, reference, group_seed, args, device, group, detector=detector)
+
+
 def run_bridge(cli, dataset, seed, out, device):
     args = argparse.Namespace(seed=seed, epochs=5, batch_size=8, z24_windows=8, layer_probe=False,
                               replicates=MASKS, z24_root=cli.z24_root, hell_h5=cli.hell_h5)
+    losses = []
+    loss_path = out / "epoch_losses.csv"
+
+    def make_block(fit, reference, group_seed, opts, accelerator, group):
+        return fit_logged_block(fit, reference, group_seed, opts, accelerator, group, dataset, losses, loss_path)
+
     if dataset == "Z24":
-        rows, masks, fits = run_z24(args, device, make_block=BandWhiteningBlock)
+        rows, masks, fits = run_z24(args, device, make_block=make_block)
     else:
-        rows, masks, fits = run_hellbridge(args, device, out, make_block=BandWhiteningBlock)
+        rows, masks, fits = run_hellbridge(args, device, out, make_block=make_block)
 
     trial = evaluate(dataset, rows, masks, fits, out, methods=HEADS, share_native_direction=True)
     sign = int(trial.score_sign.iloc[0])
@@ -232,14 +253,15 @@ def main():
     cli.out.mkdir(parents=True, exist_ok=True)
     provenance = dict(window_points=LENGTH, sample_rate=SAMPLE_RATE, segment=SEGMENT, stride=STRIDE,
                       bands=BANDS, shrinkage=CORRELATION_SHRINKAGE, masks=MASKS, heads=HEADS,
-                      train_epochs=5, batch_size=8, z24_windows=8, z24_root=str(cli.z24_root),
+                      train_epochs=5, batch_size=8, z24_windows=8, loss_logging="train and healthy-reference MSE",
+                      z24_root=str(cli.z24_root),
                       hell_h5=str(cli.hell_h5), protocol="docs/en/protocol_clmm_band_whitening.md")
     path = cli.out / "protocol.json"
     config = json.dumps(provenance, indent=2)
     if path.is_file() and path.read_text(encoding="utf-8") != config:
         raise ValueError(f"Conflicting protocol in {cli.out}")
     path.write_text(config, encoding="utf-8")
-    results = []
+    results, losses = [], []
     for seed in cli.seeds:
         for dataset in DATASETS:
             folder = cli.out / f"seed_{seed}" / dataset
@@ -259,6 +281,8 @@ def main():
             if keys != expected or len(table) != len(expected) or not np.isfinite(table[list(METRICS)]).all().all():
                 raise ValueError(f"Invalid seed metrics for {dataset}/{seed}")
             results.append(table)
+            losses.append(pd.read_csv(folder / "epoch_losses.csv"))
+            write_table(pd.concat(losses, ignore_index=True), cli.out / "epoch_losses_all.csv")
             report(results, cli.out)
     print(f"CLMM_BAND_WHITENING_COMPLETE {cli.out}", flush=True)
 
