@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record protocol v3.1 on Z24: relative-spectrum PCA-SPE 0.904 against 0.797 for TimesNet over 36 held-out healthy records (repeats the HellBridge ordering); the cross-sensor ridge (0.833) and its stability-weighted variant (0.838) fail their rules and go to the negative results.
+
 - Add protocol v3.1 on Z24 (five reference channels R1V, R2V, R2L, R2T, R3V; 36 held-out healthy records): PCA-SPE, cross-sensor ridge, stability-weighted ridge and TimesNet, with record-level AUC and two-sided healthy separation; plus a HellBridge companion run of the stability-weighted ridge.
 
 - Record the 75-channel detector ladder as a negative result: no arm beat PCA-SPE (0.735) by the locked rule; cross-sensor ridge 0.761 with a wide interval and strong dependence on which healthy recording is held out.

@@ -80,6 +80,13 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Result, mean over ten folds, pca/msd/knn/mlp_ae/ridge_xs/pca_excite/pca_excite_as: damage AUC against the new session 0.735/0.734/0.697/0.731/0.761/0.641/0.637; recall at 10% false alarms 0.398/0.397/0.342/0.422/0.453/0.234/0.299; drift AUC 0.579/0.581/0.612/0.639/0.642/0.496/0.485. Rule: no arm is a candidate. ridge_xs was +0.026 (95% bootstrap interval -0.027 to +0.083, above pca in 6/10 folds), mlp_ae -0.004 (6/10), msd -0.001, knn -0.038, the excitation masks -0.095 and -0.098. `pca` reproduced 0.735.
 - Reading: the cross-sensor ridge (reference without the target sensor) gained where the held-out recording is UDS 02 (mean 0.876 against 0.778 for pca) and lost where it is UDS 01 (0.645 against 0.692), with drift AUC 0.88-0.94 on the three SM folds held out at UDS 01. It reacts to the difference between the two healthy recordings more than PCA does. Each regime's UDS 02 was recorded on 2020-09-22, before any damage state, and UDS 01 on a damage day, so the gain on the UDS 02 folds may partly reflect the measurement date rather than damage; this cannot be separated on HellBridge. The response-based excitation mask kept a median of 9 of 75 bins (about 25 on P2_NM_Z) and removed useful information; the shaker-based oracle did no better, so weighting by excitation in this form does not help. The MLP autoencoder raised P1 and lowered P2. By the protocol, the evidence for a deep model on this representation is weak.
 
+## Cross-sensor ridge and stability weighting on Z24 (protocol v3.1)
+
+- Code: `src/clmm_timesnet/z24_v31.py`, commit `3ff50c5` (protocol `docs/en/protocol_v3_1.md`), Kaggle, five reference channels R1V, R2V, R2L, R2T, R3V, 36 folds (each healthy record held out, the other 17 of its excitation pooled).
+- Result, mean over 36 folds, pca/ridge_xs/ridge_stab/tn_single/tn_pooled: damage AUC against the held-out record 0.904/0.833/0.838/0.673/0.797; recall at 10% false alarms 0.783/0.689/0.693/0.350/0.555; two-sided healthy separation 0.629/0.730/0.721/0.775/0.622; leave-one-record-out record AUC 0.960/0.863/0.871/0.788/0.882. AVT/FVT: pca 0.816/0.992, ridge_xs 0.709/0.957.
+- Rule 1 (primary) fails: ridge_xs is 0.071 below pca (95% interval -0.122 to -0.025, higher in 9 of 36 folds) and separates the healthy records more (0.730 against 0.629). Rule 2 fails: stability weights changed almost nothing (0.838). Rule 3 passes: pca is 0.107 above the better TimesNet (tn_pooled), repeating the HellBridge ordering; this is a repetition, not an independent confirmation, because the relative-spectrum input had been run on Z24 before.
+- Reading: on both bridges the cross-sensor ridge reacts to differences between healthy records more than PCA on the same representation; on Z24 this costs detection. The HellBridge companion run reproduced pca 0.735 and ridge_xs 0.761, and ridge_stab gave 0.760. Weighting by between-record stability of the ridge errors does not remove that sensitivity. Cross-sensor prediction, linear or with stability weights, is not pursued as the basis of a new model.
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -134,3 +141,10 @@ cậy bootstrap −0,027 đến +0,083, hơn pca 6/10 fold), mlp_ae −0,004, m�
 UDS 02 đo ngày 2020-09-22 trước mọi trạng thái hư hỏng, UDS 01 đo vào ngày hư hỏng, nên phần lợi ở fold UDS 02 có thể một phần do ngày đo; trên HellBridge
 không tách được. Mặt nạ kích thích chỉ giữ trung vị 9/75 bin và làm mất thông tin; bản dùng `AS` cũng không hơn. Theo protocol, bằng chứng cho model học sâu
 trên biểu diễn này còn yếu.
+
+**Ridge dự đoán chéo và trọng số ổn định trên Z24 (protocol v3.1)** (commit `3ff50c5`, 5 kênh tham chiếu R1V, R2V, R2L, R2T, R3V, 36 fold). Trung bình
+pca/ridge_xs/ridge_stab/tn_single/tn_pooled: AUC hư hỏng so với record giữ lại 0,904/0,833/0,838/0,673/0,797; recall tại FPR 10% 0,783/0,689/0,693/0,350/0,555;
+độ tách healthy hai phía 0,629/0,730/0,721/0,775/0,622; AUC mức record 0,960/0,863/0,871/0,788/0,882. Luật 1 không đạt: ridge_xs thấp hơn pca 0,071
+(khoảng tin cậy −0,122 đến −0,025, chỉ hơn 9/36 fold) và tách các record healthy mạnh hơn. Luật 2 không đạt: trọng số ổn định gần như không đổi gì
+(0,838). Luật 3 đạt: pca cao hơn TimesNet tốt hơn 0,107, lặp lại thứ tự của HellBridge (lặp lại, không phải xác nhận độc lập). Trên cả hai cầu, ridge nhạy
+với khác biệt giữa các record healthy hơn PCA trên cùng biểu diễn; không dùng dự đoán chéo làm nền cho model mới.
