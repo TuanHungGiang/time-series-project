@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a resumable manuscript benchmark of epoch five against a longer healthy-validation budget for the seven baselines, paper CLMM-Net and bandwise CLMM whitening.
+
 - Add a one-seed, two-bridge test of band-specific residual whitening on a shared TimesNet backbone, with a matched per-band diagonal control and the manuscript AUC targets.
 
 - Record interim CLMM head-split results (HellBridge 3 seeds, Z24 2 seeds): the HellBridge gain appears equally on complete input (+0.049) and at 50% loss (+0.048) and comes from residual whitening; the error-change term and the adapter change AUC by under 0.001. Final verdict waits for ten seeds.

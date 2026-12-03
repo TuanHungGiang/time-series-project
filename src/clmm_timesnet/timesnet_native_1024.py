@@ -90,7 +90,7 @@ def fit_with_dropout(fit, args, seed, device, method):
 
 
 class Detector:
-    def __init__(self, fit, reference, seed, args, device, method="native", epoch_callback=None):
+    def __init__(self, fit, reference, seed, args, device, method="native", epoch_callback=None, model=None):
         self.method = method
         self.device = device
         self.batch_size = args.batch_size
@@ -98,7 +98,9 @@ class Detector:
         self.full = np.ones(fit.shape[1], dtype=bool)
         seed_everything(seed)
         fit = self.scaler.transform(fit)
-        if method == "native":
+        if model is not None:
+            self.model = model.eval().requires_grad_(False)
+        elif method == "native":
             self.model = fit_timesnet(fit, args.epochs, self.batch_size, device, epoch_callback=epoch_callback)
         else:
             self.model = fit_with_dropout(fit, args, seed, device, method)

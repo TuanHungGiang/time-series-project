@@ -82,8 +82,8 @@ class ResidualBands:
 class BandWhiteningBlock:
     columns = HEADS
 
-    def __init__(self, fit, reference, seed, args, device, _group):
-        self.detector = Detector(fit, reference, seed, args, device)
+    def __init__(self, fit, reference, seed, args, device, _group, detector=None):
+        self.detector = detector if detector is not None else Detector(fit, reference, seed, args, device)
         self.device = device
         self.fit = torch.as_tensor(self.prepare(fit)[0], device=device)
         self.reference = torch.as_tensor(self.prepare(reference)[0], device=device)

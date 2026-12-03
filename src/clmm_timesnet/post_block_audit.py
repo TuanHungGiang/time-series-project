@@ -50,8 +50,8 @@ class PostBlockAdapter(nn.Module):
 class ResidualAudit:
     columns = (*METHODS, *AUDIT_COLUMNS)
 
-    def __init__(self, fit, reference, seed, args, device, group):
-        self.detector = Detector(fit, reference, seed, args, device)
+    def __init__(self, fit, reference, seed, args, device, group, detector=None):
+        self.detector = detector if detector is not None else Detector(fit, reference, seed, args, device)
         seed_everything(seed + 7001)
         width = self.detector.model.configs.d_model
         self.adapter = PostBlockAdapter(width, fit.shape[1], args.strength).to(device)
