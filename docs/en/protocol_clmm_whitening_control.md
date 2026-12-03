@@ -60,9 +60,12 @@ of residuals carries the gain. Any other pattern is reported as found.
    and masks), AUC averaged over seeds and masks. On HellBridge all healthy test windows come from the two
    development recordings, so this interval does not cover recording-to-recording variation.
 3. **Recall per damage state** at the mask-matched validation threshold, per head, clean and 50%.
-4. **Threshold-normalised scores** `s / tau` per test window (median and interquartile range over seeds and masks)
-   and **exceedance curves** (share of damaged windows above `s / tau` = x), for `timesnet_native`, `e_native` and
-   `paper_clmm`, clean and 50%.
+4. **Threshold-normalised scores** `z = (s - tau) / d` per test window, where `tau` is the mask-matched validation
+   threshold and `d` the robust scale of the healthy validation scores under the same mask (1.4826 MAD, at least a
+   quarter of their standard deviation); an alarm is `z >= 0`. (Amended before the run: the whitened scores are
+   centred log energies that can be negative, so the ratio `s / tau` is not defined for them.) Median and
+   interquartile range over seeds and masks per test window, and **exceedance curves** (share of damaged windows
+   with `z >= x`), for `timesnet_native`, `e_native` and `paper_clmm`, clean and 50%.
 
 No head, weight, shrinkage, permutation or mask is changed after the run. Results that contradict the manuscript go
 to `NEGATIVE_RESULTS.md`.
@@ -79,5 +82,5 @@ từng cửa sổ để vẽ hình.
 hoá đã đủ chưa). Phân loại như R2. Chỉ được viết "lợi ích đến từ tương quan chéo cảm biến healthy" khi R3a và R3b đều *contributes* ở 50% loss; nếu R3c đóng góp mà
 R3a không, phải viết là lợi ích đến từ chuẩn hoá residual từng sensor.
 
-**Đầu ra mô tả:** AUC Z24 không dùng chiều chọn bằng nhãn; bootstrap theo cửa sổ test; recall theo từng trạng thái hư hỏng; điểm chuẩn hoá theo ngưỡng `s/τ` và
+**Đầu ra mô tả:** AUC Z24 không dùng chiều chọn bằng nhãn; bootstrap theo cửa sổ test; recall theo từng trạng thái hư hỏng; điểm chuẩn hoá theo ngưỡng `z = (s − τ)/d` (không dùng `s/τ` vì điểm whitening có thể âm) và
 đường vượt ngưỡng.
