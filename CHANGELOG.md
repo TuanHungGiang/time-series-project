@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the TimesNet EADP improvement run (code 1f2650c, Kaggle, 3 seeds): no arm passes. Z24 AUROC base/long/whiten/long_whiten 0.714/0.703/0.622/0.598; HellBridge 0.932/0.901/0.944/0.918. TimesNet stays as is.
+
 - Add `timesnet_eadp.py` (protocol `docs/en/protocol_timesnet_eadp.md`): TimesNet on the EADP partition with a 200-epoch budget and a whitened per-channel reconstruction score (Ledoit-Wolf on checkpoint windows), judged on Z24 AUROC with HellBridge as a no-loss condition, three seeds.
 
 - Record the EADP spectral run (code 4602ebf, Kaggle): HellBridge AUROC 1.000 for pca_relative, pca_pairs and the spectral autoencoder (healthy test windows come from the fit recordings; every damage window scores above every healthy one). Z24 AUROC 0.720 / 0.499 / 0.444. Rules 2 and 3 fail.
