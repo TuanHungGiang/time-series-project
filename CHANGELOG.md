@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the EADP spectral run (code 4602ebf, Kaggle): HellBridge AUROC 1.000 for pca_relative, pca_pairs and the spectral autoencoder (healthy test windows come from the fit recordings; every damage window scores above every healthy one). Z24 AUROC 0.720 / 0.499 / 0.444. Rules 2 and 3 fail.
+
 - Record the EADP baseline run (code 553dec4, Kaggle, 3 seeds, 42 runs): best baseline by the locked rule is TimesNet (mean AUROC 0.8232 over both bridges; HellBridge 0.9286, Z24 0.718). PCA-SPE has the highest Z24 AUROC (0.7545). On Z24 every model has BA 0.49-0.54 with recall about 0 at the calibration threshold; ScatterAD stopped at epoch 1 in every run.
 
 - Add `plot_baselines_eadp.py`: nine figures with their data tables (partition, preprocessing, learning curves, metrics by model, ROC, score distributions, best-baseline score sequence, alarm rate per damage state, cost) from the EADP baseline run, which now also saves the partition, figure data and parameter counts.
