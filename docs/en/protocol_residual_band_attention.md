@@ -1,0 +1,9 @@
+# Residual attention for cross-spectral bridge anomaly detection
+
+The main comparison freezes the existing relative-spectrum PCA baseline: Z24 AVT window AUC 0.8161 and HellBridge window AUC 0.7351. Use the same clean-input fold definitions, fixed channels, fit, reference, calibration and test groups as the cross-spectral experiment. Z24 AVT is the primary Z24 subset, with FVT and all 36 folds also reported. HellBridge has 10 folds. This is a development experiment on the same bridges.
+
+Compare (1) pca_relative, (2) pca_relative_complex as a matched-input and linear-initialisation control, and (3) residual_band_attention. The new detector fits PCA on healthy joint spectral features, then predicts a correction to the linear reconstruction from its projection only. It uses one attention layer along 15 frequency bands. No frequency band is removed at inference. One score is the log1p mean squared residual of the final reconstruction, not an aggregation of separately calibrated detectors.
+
+The correction starts at zero, is bounded per band by 0.35 times the healthy-fit RMS of the linear residual, and uses width 32, four heads, one attention layer, 20 epochs, batch 32, AdamW learning rate 0.001, weight decay 0.0001, seed 20270905. Include epoch zero when choosing the checkpoint by healthy reference MSE. Record best_epoch, so a result falling back to the linear initialization is distinguishable from a learned improvement.
+
+Success on the requested baseline means positive paired mean window AUC gains versus pca_relative on both Z24 AVT and HellBridge. Report matched-FPR recall, calibrated false alarms, healthy two-sided separation, record AUC, and the paired comparison against pca_relative_complex. A gain over pca_relative alone does not establish an advantage from the attention block. No sensor deletion is applied in this run.
