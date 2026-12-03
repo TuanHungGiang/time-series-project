@@ -54,9 +54,31 @@ def load_bridge(cli, bridge):
     groups = {r: np.flatnonzero(role == r) for r in ("fit", "ref", "cal", "test", "damage", "state08")
               if (role == r).any()}
     x = preprocess(raw, groups["fit"])
+    meta["raw_rms"] = np.sqrt(np.square(raw).mean(axis=(1, 2)))
+    figure_data(cli.out / bridge, raw, x, groups)
     del raw
+    meta.to_csv(cli.out / bridge / "partition.csv", index_label="row")
     print(bridge, {k: len(v) for k, v in groups.items()}, x.shape, flush=True)
     return meta, x, groups
+
+
+def figure_data(target, raw, x, groups):
+    """Example windows and mean log spectra per role, before and after preprocessing (for the figures)."""
+    from scipy.signal import welch
+
+    target.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(0)
+    out = dict(example_healthy=np.r_[groups["test"][0]], example_damage=np.r_[groups["damage"][-1]])
+    out["raw_healthy"], out["raw_damage"] = raw[groups["test"][0]], raw[groups["damage"][-1]]
+    out["pre_healthy"], out["pre_damage"] = x[groups["test"][0]], x[groups["damage"][-1]]
+    for role in ("fit", "test", "damage"):
+        ids = groups[role]
+        ids = np.sort(rng.choice(ids, min(len(ids), 600), replace=False))
+        for tag, arr in (("raw", raw), ("pre", x)):
+            f, p = welch(arr[ids], fs=FS, nperseg=256, noverlap=128, axis=-1)
+            out[f"psd_{tag}_{role}"] = np.log10(p + 1e-20).mean(0).astype(np.float32)
+    out["freq"] = f
+    np.savez_compressed(target / "figure_data.npz", **out)
 
 
 # ------------------------------------------------------------------ models
@@ -161,8 +183,10 @@ def run_bridge(cli, bridge, source, device):
             print(f"== {bridge} {name} seed {seed}", flush=True)
             det, stats = train(name, x[groups["fit"]], x[groups["ref"]], seed, source, device, curve)
             s = {g: det.score(x[ids]) for g, ids in groups.items() if g != "fit"}
+            params = (int(det.model.n_components_ * det.model.n_features_in_) if name == "pca_spe"
+                      else int(sum(p.numel() for p in det.model.parameters())))
             row = dict(bridge=bridge, model=name, seed=seed, seconds=round(time.time() - start, 1),
-                       **stats, **ep.metrics(s))
+                       params=params, **stats, **ep.metrics(s))
             per_state = [dict(bridge=bridge, model=name, seed=seed, state=st,
                               auroc=ep.rank_auc(s["test"], s["damage"][states == st])) for st in sorted(set(states))]
             np.savez_compressed(target / "scores.npz", **s)

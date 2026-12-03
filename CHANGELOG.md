@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `plot_baselines_eadp.py`: nine figures with their data tables (partition, preprocessing, learning curves, metrics by model, ROC, score distributions, best-baseline score sequence, alarm rate per damage state, cost) from the EADP baseline run, which now also saves the partition, figure data and parameter counts.
+
 - Add `baselines_eadp.py` (protocol `docs/en/protocol_baselines_eadp.md`): PCA-SPE, LSTM-AE, TranAD, TimesNet, ModernTCN, ScatterAD and CNN-AE 1D on the EADP partition of both bridges with one common preprocessing (band-pass 0.5-30 Hz, window RMS normalisation, fit z-score), at most 50 epochs with early stopping on checkpoint windows (patience 10), three seeds, and a locked rule naming the best baseline.
 
 - Add `eadp_split.py` (protocol `docs/en/protocol_eadp_split.md`): relative-spectrum PCA, pair-feature PCA and the two-branch spectral autoencoder on the data partition of the EADP preprint (Z24 AVT setups 1-4/5/6-7/8-9 of state 01; HellBridge P2_NM_Z chronological 70/10/10/10 of the active UDS windows), with AUROC, pAUC0.05, balanced accuracy and an autoencoder non-inferiority rule.
