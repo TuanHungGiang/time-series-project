@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add the band-wise deflection shape check (`fdd_shape.py`, protocol `docs/en/protocol_fdd_shape.md`): relative-spectrum PCA-SPE (baseline 0.8161 Z24 AVT, 0.7351 HellBridge) against the same PCA with complex pair coherency or with the dominant cross-spectral eigenvector of each band, rule on both bridges.
+
+- Record residual band attention (bd3d786) as a negative result: identical scores to the cross-spectral PCA; complex coherency itself gains +0.056 on Z24 AVT and +0.023 on HellBridge.
+
 - Record protocol v3.1 on Z24: relative-spectrum PCA-SPE 0.904 against 0.797 for TimesNet over 36 held-out healthy records (repeats the HellBridge ordering); the cross-sensor ridge (0.833) and its stability-weighted variant (0.838) fail their rules and go to the negative results.
 
 - Add protocol v3.1 on Z24 (five reference channels R1V, R2V, R2L, R2T, R3V; 36 held-out healthy records): PCA-SPE, cross-sensor ridge, stability-weighted ridge and TimesNet, with record-level AUC and two-sided healthy separation; plus a HellBridge companion run of the stability-weighted ridge.

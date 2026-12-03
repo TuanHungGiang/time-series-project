@@ -87,6 +87,23 @@ Variants that did not meet their stated purpose. Entries are kept, not deleted.
 - Rule 1 (primary) fails: ridge_xs is 0.071 below pca (95% interval -0.122 to -0.025, higher in 9 of 36 folds) and separates the healthy records more (0.730 against 0.629). Rule 2 fails: stability weights changed almost nothing (0.838). Rule 3 passes: pca is 0.107 above the better TimesNet (tn_pooled), repeating the HellBridge ordering; this is a repetition, not an independent confirmation, because the relative-spectrum input had been run on Z24 before.
 - Reading: on both bridges the cross-sensor ridge reacts to differences between healthy records more than PCA on the same representation; on Z24 this costs detection. The HellBridge companion run reproduced pca 0.735 and ridge_xs 0.761, and ridge_stab gave 0.760. Weighting by between-record stability of the ridge errors does not remove that sensitivity. Cross-sensor prediction, linear or with stability weights, is not pursued as the basis of a new model.
 
+## Residual band attention on the cross-spectral PCA (Z24 AVT and HellBridge)
+
+Commit bd3d786 (protocol 0b29f29), one seed. A Transformer layer over 15 frequency bands predicted a bounded correction
+(at most 0.35 times the healthy residual RMS, initialised to zero) to the PCA reconstruction of relative power plus
+complex coherency of fixed channel pairs (Z24: 10 pairs of the five reference channels; HellBridge: 17 co-located AG
+`y`-`z` pairs). Its scores equalled those of the same PCA without the correction to four decimals in every fold
+(Z24 AVT 0.8721, HellBridge 0.7582), although 36 of 36 Z24 folds and 5 of 10 HellBridge folds chose a trained epoch.
+The PCA residual is uncorrelated with the PCA projection on the fit windows, so a correction predicted from the
+projection can only use nonlinear dependence, and here there was none worth using. The attention block is rejected.
+
+The matched PCA control itself, relative power plus complex coherency, against relative power alone: Z24 AVT +0.056
+(16/18 folds, recall at 10% false alarms +0.126, two-sided separation +0.037), HellBridge +0.023 (8/10 folds, recall
++0.010, separation -0.030). By the margin of the cross-spectral protocol (f5111da, +0.03 on each bridge) it passes on
+Z24 AVT only. On HellBridge the gain comes from P2_NM_Z (0.875 to 0.958) and recall at 10% false alarms fell in all
+four P1 folds. Protocol 0b29f29 had relaxed the success rule to any positive gain on both bridges; that rule is not used
+for a conclusion here. The script stopped after printing its tables (column `delta_auc` renamed `delta_auc_new`).
+
 ## Tiếng Việt
 
 Các biến thể không đạt mục tiêu đã nêu. Giữ lại, không xóa.
@@ -148,3 +165,12 @@ pca/ridge_xs/ridge_stab/tn_single/tn_pooled: AUC hư hỏng so với record gi�
 (khoảng tin cậy −0,122 đến −0,025, chỉ hơn 9/36 fold) và tách các record healthy mạnh hơn. Luật 2 không đạt: trọng số ổn định gần như không đổi gì
 (0,838). Luật 3 đạt: pca cao hơn TimesNet tốt hơn 0,107, lặp lại thứ tự của HellBridge (lặp lại, không phải xác nhận độc lập). Trên cả hai cầu, ridge nhạy
 với khác biệt giữa các record healthy hơn PCA trên cùng biểu diễn; không dùng dự đoán chéo làm nền cho model mới.
+
+**Attention dư theo dải trên PCA phổ chéo (Z24 AVT và HellBridge)** (commit `bd3d786`, protocol `0b29f29`, 1 seed). Một lớp Transformer trên 15 dải
+dự đoán phần hiệu chỉnh bị chặn (tối đa 0,35 lần RMS phần dư healthy, khởi tạo 0) cho tái tạo PCA của công suất tương đối cộng coherency phức theo cặp
+cố định. Điểm trùng với PCA không hiệu chỉnh đến 4 chữ số ở mọi fold (Z24 AVT 0,8721, HellBridge 0,7582), dù 36/36 fold Z24 và 5/10 fold HellBridge chọn
+epoch đã huấn luyện. Phần dư PCA không tương quan với hình chiếu trên cửa sổ fit, nên hiệu chỉnh từ hình chiếu chỉ dùng được phụ thuộc phi tuyến, và ở đây
+không có. Bỏ khối attention. Bản thân đối chứng PCA (công suất tương đối + coherency phức) so với chỉ công suất tương đối: Z24 AVT +0,056 (16/18 fold,
+recall tại FPR 10% +0,126, độ tách +0,037), HellBridge +0,023 (8/10 fold, recall +0,010, độ tách −0,030); theo ngưỡng +0,03 của protocol `f5111da` chỉ
+đạt trên Z24 AVT. Trên HellBridge phần tăng đến từ P2_NM_Z (0,875 lên 0,958), recall tại FPR 10% giảm ở cả bốn fold P1. Protocol `0b29f29` đã nới luật
+thành "tăng dương trên cả hai cầu"; không dùng luật đó để kết luận.
