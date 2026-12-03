@@ -1,5 +1,7 @@
 # Current research state
 
+The epoch comparison now records baseline losses during training, adapter training/reference MSE by masked loss rate, and a loss-only export that also supports older completed jobs.
+
 The manuscript epoch comparison keeps all seven baselines, the paper CLMM head, and bandwise residual whitening. It scores epoch five and the best healthy-reference checkpoint at or after epoch five on the same split and masks. Real-data results are pending. See `docs/en/protocol_clmm_epoch_comparison.md`.
 
 The band-residual whitening trial compares manuscript TimesNet MSE and broadband whitening with bandwise diagonal and whitened energy on shared 1,024-point windows and masks. One-seed Kaggle results are pending. See `docs/en/protocol_clmm_band_whitening.md`.

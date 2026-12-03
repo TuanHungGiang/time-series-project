@@ -2,6 +2,7 @@
 
 import argparse
 from copy import deepcopy
+from csv import DictWriter
 import importlib
 import json
 from pathlib import Path
@@ -13,12 +14,13 @@ import numpy as np
 import pandas as pd
 import torch
 
-from .baseline_validation import validation_callback
+from .baseline_validation import log_epoch, validation_callback
 from .clmm_band_whitening import BandWhiteningBlock
 from .clmm_head_split import CONDITIONS, DATASETS, SEEDS
 from .data.hellbridge import Normalizer
+from .data.masking import sensor_mask, stable_rng
 from .hellbridge_spectral_kaggle import SpectralGainAudit, calibration_report
-from .mask_pair_block import evaluate, native_score_direction, run_hellbridge, run_z24
+from .mask_pair_block import RATES, evaluate, native_score_direction, run_hellbridge, run_z24
 from .matched_baselines_kaggle import BATCH_SIZE, MODELS, NATIVE, fit_tranad, native_scores
 from .models.backbone import fit_timesnet, seed_everything
 from .targeted_checkpoints import Scorer, fit_scorer
@@ -33,6 +35,48 @@ PAPER = "clmm_paper"
 BAND = "clmm_band_whitened"
 TIMESNET_HEADS = (NATIVE, PAPER, BAND)
 METRICS = ("auc", "ap", "ba", "recall", "fpr", "precision", "f1", "recall_low_fpr")
+
+
+class LossTrace(list):
+    """Flush each observed loss to a job-local CSV while training runs."""
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        path.write_text("", encoding="utf-8")
+
+    def append(self, row):
+        with self.path.open("a", newline="", encoding="utf-8") as stream:
+            writer = DictWriter(stream, fieldnames=list(row))
+            if not self:
+                writer.writeheader()
+            writer.writerow(row)
+        super().append(row)
+
+
+def monitor_adapter(reference, device, args, group, budget, backbone_epoch):
+    values = torch.as_tensor(reference, device=device)
+    order = stable_rng(group, "epoch-budget-adapter-validation", 0).permutation(values.shape[1])
+    masks = {rate: torch.as_tensor(sensor_mask(values.shape[1], rate, order), device=device)
+             for rate in RATES}
+
+    @torch.no_grad()
+    def measure(audit, row):
+        was_training = audit.adapter.training
+        audit.adapter.eval()
+        try:
+            errors = [audit.error(batch, masks[row["rate"]], enabled=True)[0]
+                      for batch in values.split(BATCH_SIZE)]
+            validation = torch.cat(errors).mean().item()
+        finally:
+            audit.adapter.train(was_training)
+        if not np.isfinite(validation):
+            raise ValueError(f"Invalid adapter validation loss for {args.dataset}/{group}")
+        args.adapter_losses.append(dict(
+            **row, dataset=args.dataset, seed=args.seed, budget=budget, backbone_epoch=backbone_epoch,
+            train_loss=row["observed_mse"], val_loss=validation, reference_windows=len(values),
+            objective="observed-channel MSE",
+        ))
+    return measure
 
 
 class StopForValidation(Exception):
@@ -100,6 +144,8 @@ class EpochBlock:
         if self.name == PCA:
             scorer = fit_scorer(source, PCA, xfit, 1, BATCH_SIZE, device)
             self.scorers = (self.calibrated(scorer, xref),)
+            log_epoch(args.losses, args.dataset, group, args.seed, PCA, 0,
+                      scorer(xfit).mean(), scorer(xref).mean(), len(xref), "MSE")
             return
 
         curve = validation_callback(args.losses, args.dataset, group, args.seed, args.model,
@@ -127,15 +173,14 @@ class EpochBlock:
                     self.timesnet.append(self.timesnet[0])
                     continue
                 det = Detector(fit, ref, group_seed, args, device, model=model)
-                adapter_log = []
                 audit_args = argparse.Namespace(**vars(args))
-                audit_args.train_log = adapter_log
+                audit_args.train_log = []
+                budget = LONG if self.timesnet else SHORT
+                epoch = snap.best_epoch if budget == LONG else SHORT_EPOCHS
+                audit_args.adapter_epoch_callback = monitor_adapter(xref, device, args, group, budget, epoch)
                 classic = SpectralGainAudit(fit, ref, group_seed, audit_args, device, group, detector=det)
                 band = BandWhiteningBlock(fit, ref, group_seed, args, device, group, detector=det)
                 self.timesnet.append((classic, band))
-                model_budget = SHORT if len(self.timesnet) == 1 else LONG
-                args.adapter_losses.extend(dict(row, dataset=args.dataset, seed=args.seed, budget=model_budget)
-                                           for row in adapter_log)
             return
 
         scaler = None
@@ -196,7 +241,9 @@ def run_job(cli, dataset, model, seed, out, source, device):
     args = argparse.Namespace(dataset=dataset, seed=seed, model=model, max_epochs=cli.max_epochs,
                               epochs=SHORT_EPOCHS, batch_size=BATCH_SIZE, z24_windows=8, layer_probe=False,
                               adapter_epochs=8, strength=.50, gain_weight=.25, replicates=MASKS,
-                              losses=[], checkpoints=[], adapter_losses=[], reference_log=[],
+                              losses=LossTrace(out / "epoch_losses_live.csv"), checkpoints=[],
+                              adapter_losses=LossTrace(out / "adapter_losses_live.csv") if model == NATIVE else [],
+                              reference_log=[],
                               residual_whitening=True, segment_consensus=dataset == "HellBridge",
                               z24_root=cli.z24_root, hell_h5=cli.hell_h5)
     block = TimesNetEpochBlock if model == NATIVE else EpochBlock
@@ -256,6 +303,43 @@ def report(results, out):
         write_table(change.add_prefix("delta_").reset_index(), out / "paired_long_minus_5.csv")
 
 
+def collect_losses(out):
+    """Write portable loss histories for complete and interrupted Kaggle jobs."""
+    sources = {
+        "epoch_losses.csv": ("epoch_losses_all.csv", "epoch_losses_live.csv"),
+        "adapter_losses.csv": ("adapter_losses_all.csv", "adapter_losses_live.csv"),
+        "checkpoints.csv": ("checkpoints_all.csv", None),
+    }
+    folders = sorted(folder for folder in out.glob("seed_*/*/*") if folder.is_dir())
+    tables = {}
+    for original, (target, live) in sources.items():
+        chunks = []
+        for job in folders:
+            complete = (job / "complete.csv").is_file()
+            names = [original]
+            if live is not None:
+                names = [original, live] if complete else [live, original]
+            paths = (job / name for name in names)
+            path = next((p for p in paths if p.is_file() and p.stat().st_size > 0), None)
+            if path is not None:
+                chunks.append(pd.read_csv(path).assign(job_complete=complete))
+        if chunks:
+            table = pd.concat(chunks, ignore_index=True)
+            if original == "adapter_losses.csv":
+                table["train_loss"] = (table["train_loss"].fillna(table["observed_mse"])
+                                       if "train_loss" in table else table["observed_mse"])
+                if "val_loss" not in table:
+                    table["val_loss"] = np.nan
+            tables[target] = table
+    if not tables:
+        raise FileNotFoundError(f"No saved loss or checkpoint files under {out}")
+    folder = out / "loss_reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        write_table(table, folder / name)
+    return folder
+
+
 def validate_job(table, dataset, model, seed):
     expected = {(c, m, b) for c in CONDITIONS for m, b in plan(model).values()}
     keys = set(table[["condition", "method", "budget"]].itertuples(index=False, name=None))
@@ -268,12 +352,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--z24-root", type=Path, default=Z24_INPUT)
     parser.add_argument("--hell-h5", type=Path, default=INPUT)
-    parser.add_argument("--baseline-dir", type=Path, required=True)
+    parser.add_argument("--baseline-dir", type=Path)
+    parser.add_argument("--export-losses-only", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--max-epochs", type=int, default=50)
     parser.add_argument("--seeds", type=int, nargs="+", default=[SEEDS[0]])
     parser.add_argument("--models", nargs="+", choices=MODELS, default=MODELS)
     cli = parser.parse_args()
+    if cli.export_losses_only:
+        print(f"CLMM_LOSSES_READY {collect_losses(cli.out)}", flush=True)
+        return
+    if cli.baseline_dir is None:
+        parser.error("--baseline-dir is required for training")
     if cli.max_epochs < SHORT_EPOCHS:
         parser.error("--max-epochs must be at least 5")
     if not set(cli.seeds) <= set(SEEDS[:3]) or len(set(cli.seeds)) != len(cli.seeds):
@@ -322,6 +412,7 @@ def main():
                     print(f"DONE {dataset} {model} seed={seed} seconds={time.perf_counter()-start:.1f}", flush=True)
                 results.append(rows)
                 report(results, cli.out)
+    collect_losses(cli.out)
     print(f"CLMM_EPOCH_COMPARISON_COMPLETE {cli.out}", flush=True)
 
 

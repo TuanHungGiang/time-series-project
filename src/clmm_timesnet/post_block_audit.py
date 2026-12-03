@@ -101,6 +101,7 @@ class ResidualAudit:
         rng = np.random.default_rng(seed + 9613)
         channels = values.shape[1]
         training_mask = getattr(args, "training_sensor_mask", None)
+        monitor = getattr(args, "adapter_epoch_callback", None)
         optimizer = torch.optim.AdamW(self.adapter.parameters(), lr=1e-3, weight_decay=1e-5)
         self.adapter.train()
         for epoch in range(1, args.adapter_epochs + 1):
@@ -117,7 +118,10 @@ class ResidualAudit:
                     nn.utils.clip_grad_norm_(self.adapter.parameters(), 5.0)
                     optimizer.step()
                     losses.extend(error.detach().cpu().tolist())
-                args.train_log.append(dict(group=group, epoch=epoch, rate=rate, observed_mse=np.mean(losses)))
+                row = dict(group=group, epoch=epoch, rate=rate, observed_mse=float(np.mean(losses)))
+                args.train_log.append(row)
+                if monitor is not None:
+                    monitor(self, row)
             if epoch in (1, args.adapter_epochs):
                 print(f"  residual adapter epoch={epoch}/{args.adapter_epochs}", flush=True)
         self.adapter.eval().requires_grad_(False)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve live epoch losses, monitor the CLMM adapter on fixed masks of healthy reference data, and export consolidated loss histories without retraining.
+
 - Add a resumable manuscript benchmark of epoch five against a longer healthy-validation budget for the seven baselines, paper CLMM-Net and bandwise CLMM whitening.
 
 - Add a one-seed, two-bridge test of band-specific residual whitening on a shared TimesNet backbone, with a matched per-band diagonal control and the manuscript AUC targets.

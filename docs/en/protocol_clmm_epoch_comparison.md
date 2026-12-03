@@ -33,6 +33,8 @@ across seeds and paired changes across the two budgets. The initial
 Kaggle run uses one seed (20270905), with the existing three-seed set
 (20270905, 20270913 and 20270929) available for a paired follow-up.
 
+The runner exports baseline train/healthy-reference objectives and selected epochs. PCA has one loss row per fit group. Paper CLMM adapter train and reference MSE are recorded per epoch and loss rate on fixed masks of the healthy reference windows. Reference losses are logged only, with no effect on adapter training or selection. Band whitening shares the TimesNet training curve. Export-only mode reads completed and partial files and can recover the losses already saved by earlier versions.
+
 ## Tiếng Việt
 
 Chạy đủ bảy baseline, CLMM-Net trong bài và CLMM whitening theo dải tần
