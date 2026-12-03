@@ -48,6 +48,16 @@ sources are taken from commit 09d81a4466668aa995d76446ae14c1d8e0c216bd of the sa
 callback and leaves architectures, losses and optimisers unchanged. Tiếng Việt: dùng mã baseline ở commit
 09d81a4 thay cho 79ae190 vì bản cũ không có callback theo epoch để dừng sớm; kiến trúc và optimizer không đổi.
 
+## Amendment 2 (before any run): saved data for figures
+
+The run also saves the partition with window RMS, example windows and mean log spectra per role before and after
+preprocessing, and the parameter count of each model. `plot_baselines_eadp.py` draws, from saved outputs only,
+F1 partition, F2 preprocessing example and spectra, F3 learning curves, F4 AUROC/pAUC/BA by model, F5 ROC
+curves, F6 score distributions relative to the threshold, F7 score sequence of the best baseline by damage
+state, F8 alarm rate per damage state, F9 run time against AUROC, each with a CSV of the plotted numbers.
+Training, partition, metrics and the rule are unchanged. Tiếng Việt: lưu thêm dữ liệu để vẽ 9 hình (F1-F9) từ
+kết quả đã lưu; không đổi huấn luyện, cách chia, chỉ số hay luật.
+
 ## Metrics
 
 As in `eadp_split.py`: AUROC and pAUC up to FPR 0.05 for damage against healthy test windows, recall at FPR 10%
