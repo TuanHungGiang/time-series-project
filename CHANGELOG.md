@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Save per-epoch train and healthy-reference MSE for the standalone two-bridge band whitening trial.
+- Add a three-seed, five-epoch matched benchmark for band-whitened CLMM and the seven manuscript baselines, with per-epoch losses and per-mask and per-seed performance.
 
 - Add a one-seed, two-bridge test of band-specific residual whitening on a shared TimesNet backbone, with a matched per-band diagonal control and the manuscript AUC targets.
 
