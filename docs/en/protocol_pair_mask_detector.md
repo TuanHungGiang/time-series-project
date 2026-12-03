@@ -1,0 +1,15 @@
+# Pair-based scoring when vibration channels are missing
+
+This experiment uses the clean-input Z24 v3.1 and HellBridge training windows, channels, and held-out-recording folds. Models fit on complete healthy windows. At evaluation, a channel mask is shared across all methods and scoring groups. One mask applies to a whole fold. Complete-data AUC references remain 0.8161 (Z24 AVT) and 0.7351 (HellBridge) for PCA on the relative power spectrum.
+
+Z24 uses all ten channel pairs for power and phase, and enumerates all masks deleting one, two, or three of the five channels (20%, 40%, 60%). The R2 three-axis deletion is marked. HellBridge uses a deterministic sparse power graph: each channel connects to the next and next-but-one in the preset AL-z, AG-z, AG-y channel ordering, cyclically, and includes the 17 co-located AG y/z pairs. Phase is computed on those 17 y/z pairs. For each bridge, the clean case is included. HellBridge uses ten nested channel masks at each of nominal 30% and 50%, with fixed random seed. Actual channel rates and pair counts are logged. Loss is per channel, not per physical instrument.
+
+A pair contributes only if both channels are observed. Power features are the difference of the two log Welch powers averaged over each group of five bins. Phase features are the real and imaginary parts of the same band-averaged complex coherency used in the cross-spectral experiment.
+
+## Score comparisons
+
+1. pca_relative: retain the original 95%-variance healthy PCA on the relative power spectrum. For a mask, transform the training mean and basis into the observed-channel reference and solve a regularized least-squares projection using the observed channels alone. With all channels it uses its original score.
+2. pca_pairs_observed: PCA at 95% variance on concatenated pair power and complex features, scaled to equal total block variance on healthy fit data. Fit the basis once. Restrict the basis, center and test features to the surviving pair dimensions. Score the residual of a ridge-stabilized projection with ridge 0.0001.
+3. pair_shrinkage: fit one Ledoit-Wolf Gaussian per pair and feature block on healthy fit windows. Convert squared Mahalanobis distance to log1p(distance / dimension), then normalize each edge by the median and floored MAD scale of healthy reference windows. Clip to [-8,8] before taking a mean of surviving edges in each block, and give equal weight to power and phase where both are available. Power alone is used if no phase edge survives. A boundary never combines any feature of a hidden channel with an observed edge.
+
+Use both the original clean healthy calibration threshold held fixed and the threshold derived from healthy calibration under the same mask. Compare the candidate directly with both PCA controls on the same folds and masks. Also report diagnostic recall at FPR 10%, window AUC, record AUC, healthy separation, per-state AUC, and realized sensor and edge counts. The primary missingness comparison is the within-fold mean across masks at each level. Z24 AVT is shown separately. This run introduces no new bridge and is development evaluation.

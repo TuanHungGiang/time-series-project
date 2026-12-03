@@ -174,7 +174,7 @@ def report(out):
         print(tab.round(4).to_string(index=False), flush=True)
         primary = tab[tab.baseline.eq("pca_relative")]
         if len(primary) == 2:
-            print("BOTH_BRIDGES_ABOVE_PCA", bool(primary.delta_auc.gt(0).all()), flush=True)
+            print("BOTH_BRIDGES_ABOVE_PCA", bool(primary["delta_auc_new"].gt(0).all()), flush=True)
 
 
 def smoke():
