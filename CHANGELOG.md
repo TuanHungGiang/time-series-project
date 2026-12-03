@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `eadp_split.py` (protocol `docs/en/protocol_eadp_split.md`): relative-spectrum PCA, pair-feature PCA and the two-branch spectral autoencoder on the data partition of the EADP preprint (Z24 AVT setups 1-4/5/6-7/8-9 of state 01; HellBridge P2_NM_Z chronological 70/10/10/10 of the active UDS windows), with AUROC, pAUC0.05, balanced accuracy and an autoencoder non-inferiority rule.
+
 - Add the band-wise deflection shape check (`fdd_shape.py`, protocol `docs/en/protocol_fdd_shape.md`): relative-spectrum PCA-SPE (baseline 0.8161 Z24 AVT, 0.7351 HellBridge) against the same PCA with complex pair coherency or with the dominant cross-spectral eigenvector of each band, rule on both bridges.
 
 - Record residual band attention (bd3d786) as a negative result: identical scores to the cross-spectral PCA; complex coherency itself gains +0.056 on Z24 AVT and +0.023 on HellBridge.
