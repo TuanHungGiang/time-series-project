@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record interim CLMM head-split results (HellBridge 3 seeds, Z24 2 seeds): the HellBridge gain appears equally on complete input (+0.049) and at 50% loss (+0.048) and comes from residual whitening; the error-change term and the adapter change AUC by under 0.001. Final verdict waits for ten seeds.
+
 - Add `clmm_head_split.py` (protocol `docs/en/protocol_clmm_head_split.md`): the manuscript's ten-seed CLMM-Net run with the whitening head also fitted on complete input and the score split into whitened energy, error change and adapter, with a locked rule for loss specificity and component contributions.
 
 - Add `timesnet_spectral_head.py` (protocol `docs/en/protocol_timesnet_spectral_head.md`): TimesNet scored by the squared Hellinger distance between unit-power Welch spectra (0.5-30 Hz) of window and reconstruction, against the MSE head on the same weights, one seed, with Z24 within-setup AUROC.
