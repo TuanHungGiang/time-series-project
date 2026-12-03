@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the EADP baseline run (code 553dec4, Kaggle, 3 seeds, 42 runs): best baseline by the locked rule is TimesNet (mean AUROC 0.8232 over both bridges; HellBridge 0.9286, Z24 0.718). PCA-SPE has the highest Z24 AUROC (0.7545). On Z24 every model has BA 0.49-0.54 with recall about 0 at the calibration threshold; ScatterAD stopped at epoch 1 in every run.
+
 - Add `plot_baselines_eadp.py`: nine figures with their data tables (partition, preprocessing, learning curves, metrics by model, ROC, score distributions, best-baseline score sequence, alarm rate per damage state, cost) from the EADP baseline run, which now also saves the partition, figure data and parameter counts.
 
 - Add `baselines_eadp.py` (protocol `docs/en/protocol_baselines_eadp.md`): PCA-SPE, LSTM-AE, TranAD, TimesNet, ModernTCN, ScatterAD and CNN-AE 1D on the EADP partition of both bridges with one common preprocessing (band-pass 0.5-30 Hz, window RMS normalisation, fit z-score), at most 50 epochs with early stopping on checkpoint windows (patience 10), three seeds, and a locked rule naming the best baseline.

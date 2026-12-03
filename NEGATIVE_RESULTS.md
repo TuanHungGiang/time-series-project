@@ -174,3 +174,11 @@ không có. Bỏ khối attention. Bản thân đối chứng PCA (công suất 
 recall tại FPR 10% +0,126, độ tách +0,037), HellBridge +0,023 (8/10 fold, recall +0,010, độ tách −0,030); theo ngưỡng +0,03 của protocol `f5111da` chỉ
 đạt trên Z24 AVT. Trên HellBridge phần tăng đến từ P2_NM_Z (0,875 lên 0,958), recall tại FPR 10% giảm ở cả bốn fold P1. Protocol `0b29f29` đã nới luật
 thành "tăng dương trên cả hai cầu"; không dùng luật đó để kết luận.
+
+## EADP baselines: Z24 threshold transfer and ScatterAD early stopping
+
+- Code: `src/clmm_timesnet/baselines_eadp.py`, commit `553dec4`; protocol `docs/en/protocol_baselines_eadp.md`.
+- Setup: seven baselines, common preprocessing, EADP partition, seeds 20270905/20270913/20270929.
+- Result: on Z24 all seven models have damage recall about 0 and BA 0.49-0.54 at the Q95 threshold of calibration setups 6-7, although AUROC is 0.67-0.75; the state 08 alarm rate is 0. ScatterAD's checkpoint score was lowest after epoch 1 in all six runs, so it was always restored to epoch 1 (AUROC 0.687 on both bridges).
+- Reading: healthy setups 6-7 score higher than damage windows of other setups, so a threshold calibrated on two setups does not transfer across Z24 setups. Early stopping on ScatterAD's own anomaly score is not a usable criterion. Neither is changed after the fact.
+- Tiếng Việt: trên Z24 cả 7 model có recall gần 0 và BA 0,49-0,54 tại ngưỡng Q95 lấy từ setup 6-7, dù AUROC 0,67-0,75; ngưỡng không chuyển được giữa các setup. ScatterAD luôn dừng ở epoch 1 vì điểm bất thường trên cửa sổ chọn epoch tăng sau epoch 1; tiêu chí dừng sớm này không dùng được cho ScatterAD. Không sửa lại sau khi xem kết quả.
