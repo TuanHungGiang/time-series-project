@@ -12,9 +12,9 @@ from IPython.display import FileLink, display
 MODELS = ["pca_spe", "cnn_ae_1d", "lstm_ae", "tranad", "timesnet", "moderntcn", "scatterad"]
 WORK = Path("/kaggle/working")
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
-CODE = "e8749f507248a67c153999145bf999270033adcd"
+CODE = "553dec4f03d0af3569431506fa1e4bc47515cea9"
 SOURCE = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
-OUT = WORK / "baselines_eadp_e8749f5"
+OUT = WORK / "baselines_eadp_553dec4"
 Z24 = Path("/kaggle/input/datasets/giangtunhng/z24-v2/kaggle_z24_split")
 HELL = Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5")
 
@@ -36,7 +36,7 @@ def checkout(name, commit):
     return path
 
 
-repo = checkout("tsp_code_e8749f5", CODE)
+repo = checkout("tsp_code_553dec4", CODE)
 source = checkout("tsp_source_09d81a4", SOURCE) / "research" / "mdr_shm_kaggle"
 if "scatterad" in MODELS:
     try:
@@ -53,7 +53,14 @@ subprocess.run([sys.executable, "-u", "-m", "clmm_timesnet.baselines_eadp",
                 "--out", str(OUT), "--models", *MODELS],
                cwd=repo, env=env, check=True)
 
+subprocess.run([sys.executable, "-u", "-m", "clmm_timesnet.plot_baselines_eadp", str(OUT)],
+               cwd=repo, env=env, check=True)
+
+from IPython.display import Image
 display(pd.read_csv(OUT / "summary.csv").round(4))
 if (OUT / "ranking.csv").is_file():
     display(pd.read_csv(OUT / "ranking.csv").round(4))
+for png in sorted((OUT / "figures").glob("*.png")):
+    print(png.name)
+    display(Image(filename=str(png), width=900))
 display(FileLink(os.path.relpath(shutil.make_archive(str(OUT), "zip", root_dir=OUT))))
