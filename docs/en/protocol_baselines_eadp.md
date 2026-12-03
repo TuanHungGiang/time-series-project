@@ -41,6 +41,13 @@ PCA-SPE: PCA keeping 95% of the variance of the flattened fit windows, squared r
 - Seeds 20270905, 20270913, 20270929 (NumPy and PyTorch).
 - Window score: reconstruction MSE (CNN-AE: MAE, as in its code; ScatterAD: its anomaly score).
 
+## Amendment 1 (before any run)
+
+The source commit 79ae190 has no per-epoch callback in its trainers, which early stopping needs. The vendored
+sources are taken from commit 09d81a4466668aa995d76446ae14c1d8e0c216bd of the same directory, which adds the
+callback and leaves architectures, losses and optimisers unchanged. Tiếng Việt: dùng mã baseline ở commit
+09d81a4 thay cho 79ae190 vì bản cũ không có callback theo epoch để dừng sớm; kiến trúc và optimizer không đổi.
+
 ## Metrics
 
 As in `eadp_split.py`: AUROC and pAUC up to FPR 0.05 for damage against healthy test windows, recall at FPR 10%
