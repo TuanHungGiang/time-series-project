@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore the shared detector and adapter-loss callback required by the Kaggle manuscript benchmark.
+
 - Add a matched three-seed comparison of manuscript CLMM-Net and six baselines, with backbone and adapter loss histories.
 
 - Add a three-seed, five-epoch matched benchmark for band-whitened CLMM and the seven manuscript baselines, with per-epoch losses and per-mask and per-seed performance.
