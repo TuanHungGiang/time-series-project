@@ -1,6 +1,6 @@
 # Current research state
 
-The matched band benchmark runs the standalone CLMM band-whitened head and the seven manuscript baselines for three seeds on both bridges. TimesNet and CLMM share one run per group and seed. Loss histories and mask/seed results are exported. Real-data results are pending.
+The band CLMM benchmark has complete Kaggle results (notebook 60). The band head led HellBridge AUC at all four loss rates, but was below the strongest Z24 baseline at every rate. The follow-up compares a healthy-fitted spectral reconstruction shrinkage with both original heads on the same TimesNet backbone. Real-data results of the follow-up are pending.
 
 The band-residual whitening trial compares manuscript TimesNet MSE and broadband whitening with bandwise diagonal and whitened energy on shared 1,024-point windows and masks. One-seed Kaggle results are pending. See `docs/en/protocol_clmm_band_whitening.md`.
 

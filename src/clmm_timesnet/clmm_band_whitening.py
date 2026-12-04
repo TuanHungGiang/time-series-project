@@ -54,8 +54,11 @@ class ResidualBands:
         return [spectra[:, :, bins, :] for bins in self.bins]
 
     def fit(self, residual):
+        return self.fit_coefficients(self.coefficients(residual))
+
+    def fit_coefficients(self, coefficients):
         metrics = []
-        for values in self.coefficients(residual):
+        for values in coefficients:
             real = values.real.reshape(-1, values.shape[-1])
             imag = values.imag.reshape_as(real)
             power = (real.square() + imag.square()).mean(0)
@@ -68,8 +71,11 @@ class ResidualBands:
         return metrics
 
     def energy(self, residual, metrics):
+        return self.coefficient_energy(self.coefficients(residual), metrics)
+
+    def coefficient_energy(self, coefficients, metrics):
         per_band = []
-        for values, (scale, factor) in zip(self.coefficients(residual), metrics, strict=True):
+        for values, (scale, factor) in zip(coefficients, metrics, strict=True):
             scaled = values / scale
             real, imag = scaled.real, scaled.imag
             flat = torch.cat((real.reshape(-1, len(scale)), imag.reshape(-1, len(scale))), dim=0)
