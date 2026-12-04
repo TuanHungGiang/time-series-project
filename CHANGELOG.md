@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a matched three-seed comparison of manuscript CLMM-Net and six baselines, with backbone and adapter loss histories.
+
 - Add a three-seed, five-epoch matched benchmark for band-whitened CLMM and the seven manuscript baselines, with per-epoch losses and per-mask and per-seed performance.
 
 - Add a one-seed, two-bridge test of band-specific residual whitening on a shared TimesNet backbone, with a matched per-band diagonal control and the manuscript AUC targets.

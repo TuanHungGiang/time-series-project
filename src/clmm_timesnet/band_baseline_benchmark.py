@@ -48,14 +48,15 @@ class SharedTimesNet(BaselineBlock):
         return self.band.scores(data, kept)[:, [native, proposed]]
 
 
-def run_job(cli, dataset, model, seed, out, source, device):
+def run_job(cli, dataset, model, seed, out, source, device, *,
+            timesnet_factory=SharedTimesNet, timesnet_methods=(NATIVE, CLMM), orient_rows=None):
     args = argparse.Namespace(
         z24_root=cli.z24_root, hell_h5=cli.hell_h5, seed=seed, dataset=dataset,
         epochs=EPOCHS, batch_size=BATCH_SIZE, z24_windows=Z24_WINDOWS,
         layer_probe=False, replicates=MASKS, active_models=(model,),
         epoch_losses=LossRows(out / "epoch_losses.csv"),
     )
-    factory = SharedTimesNet if model == NATIVE else BaselineBlock
+    factory = timesnet_factory if model == NATIVE else BaselineBlock
 
     def make_block(fit, ref, group_seed, options, accelerator, group):
         return factory(fit, ref, group_seed, options, accelerator, group, source)
@@ -65,7 +66,9 @@ def run_job(cli, dataset, model, seed, out, source, device):
     else:
         rows, masks, fits = run_hellbridge(args, device, out, make_block)
 
-    methods = (NATIVE, CLMM) if model == NATIVE else (model,)
+    methods = timesnet_methods if model == NATIVE else (model,)
+    if orient_rows is not None:
+        orient_rows(dataset, rows)
     metrics = evaluate(dataset, rows, masks, fits, out, methods=methods,
                        share_native_direction=True, baseline_method=model)
     if dataset == "Z24":

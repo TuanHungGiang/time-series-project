@@ -1,5 +1,7 @@
 # Current research state
 
+The manuscript CLMM-Net matched rerun uses the six current baselines with the same 1,024-point protocol, three seeds and native score orientation. Kaggle outputs are pending.
+
 The matched band benchmark runs the standalone CLMM band-whitened head and the seven manuscript baselines for three seeds on both bridges. TimesNet and CLMM share one run per group and seed. Loss histories and mask/seed results are exported. Real-data results are pending.
 
 The band-residual whitening trial compares manuscript TimesNet MSE and broadband whitening with bandwise diagonal and whitened energy on shared 1,024-point windows and masks. One-seed Kaggle results are pending. See `docs/en/protocol_clmm_band_whitening.md`.
