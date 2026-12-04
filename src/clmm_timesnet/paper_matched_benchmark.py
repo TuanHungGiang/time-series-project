@@ -14,7 +14,7 @@ import torch
 from .band_baseline_benchmark import BASELINE_COMMIT, PCA, LossRows, report, run_job
 from .clmm_head_split import DATASETS, SEEDS
 from .data.masking import sensor_mask, stable_rng
-from .early_stop_baselines import BestEpoch, EarlyStopBaselineBlock, StopForValidation
+from .early_stop_baselines import BestEpoch, EarlyStopBaselineBlock
 from .hellbridge_spectral_kaggle import SpectralGainAudit
 from .mask_pair_block import RATES, native_score_direction
 from .matched_baselines_kaggle import BATCH_SIZE, EPOCHS, MODELS, NATIVE, Z24_WINDOWS
@@ -59,17 +59,13 @@ def adapter_monitor(reference, args, group, device, log, best):
                                 val_loss=val, reference_windows=len(values), objective="observed-channel MSE"))
         finally:
             audit.adapter.train(was_training)
-        if best is not None and best.update(row["epoch"], np.mean(valid), audit.adapter):
-            raise StopForValidation
+        return best is not None and best.update(row["epoch"], np.mean(valid), audit.adapter)
     return measure
 
 
 class RestoreAdapter:
     def fit(self, raw, seed, args, group):
-        try:
-            super().fit(raw, seed, args, group)
-        except StopForValidation:
-            pass
+        super().fit(raw, seed, args, group)
         if args.adapter_best is not None:
             args.adapter_best.finish(self.adapter, args.checkpoint_log, args, group, PAPER,
                                      "adapter", args.adapter_epochs)

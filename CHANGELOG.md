@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Finish the CLMM whitening initialization after adapter early stopping, before calibrating or scoring.
+
 - Add a 50-epoch budget with healthy-validation early stopping for all neural baselines and the CLMM-Net backbone and adapter.
 
 - Restore the shared detector and adapter-loss callback required by the Kaggle manuscript benchmark.

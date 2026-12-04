@@ -105,6 +105,7 @@ class ResidualAudit:
         optimizer = torch.optim.AdamW(self.adapter.parameters(), lr=1e-3, weight_decay=1e-5)
         self.adapter.train()
         for epoch in range(1, args.adapter_epochs + 1):
+            stop = False
             for rate in RATES:
                 losses = []
                 for ids in torch.as_tensor(rng.permutation(len(values)), device=device).split(args.batch_size):
@@ -120,10 +121,13 @@ class ResidualAudit:
                     losses.extend(error.detach().cpu().tolist())
                 row = dict(group=group, epoch=epoch, rate=rate, observed_mse=float(np.mean(losses)))
                 args.train_log.append(row)
-                if monitor is not None:
-                    monitor(self, row)
+                if monitor is not None and monitor(self, row):
+                    stop = True
+                    break
             if epoch in (1, args.adapter_epochs):
                 print(f"  residual adapter epoch={epoch}/{args.adapter_epochs}", flush=True)
+            if stop:
+                break
         self.adapter.eval().requires_grad_(False)
 
     @torch.no_grad()
