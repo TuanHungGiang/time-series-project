@@ -49,14 +49,15 @@ class SharedTimesNet(BaselineBlock):
 
 
 def run_job(cli, dataset, model, seed, out, source, device, *,
-            timesnet_factory=SharedTimesNet, timesnet_methods=(NATIVE, CLMM), orient_rows=None):
+            timesnet_factory=SharedTimesNet, timesnet_methods=(NATIVE, CLMM), orient_rows=None,
+            baseline_factory=BaselineBlock, epochs=EPOCHS):
     args = argparse.Namespace(
         z24_root=cli.z24_root, hell_h5=cli.hell_h5, seed=seed, dataset=dataset,
-        epochs=EPOCHS, batch_size=BATCH_SIZE, z24_windows=Z24_WINDOWS,
+        epochs=epochs, batch_size=BATCH_SIZE, z24_windows=Z24_WINDOWS,
         layer_probe=False, replicates=MASKS, active_models=(model,),
         epoch_losses=LossRows(out / "epoch_losses.csv"),
     )
-    factory = timesnet_factory if model == NATIVE else BaselineBlock
+    factory = timesnet_factory if model == NATIVE else baseline_factory
 
     def make_block(fit, ref, group_seed, options, accelerator, group):
         return factory(fit, ref, group_seed, options, accelerator, group, source)

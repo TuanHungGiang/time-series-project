@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a 50-epoch budget with healthy-validation early stopping for all neural baselines and the CLMM-Net backbone and adapter.
+
 - Restore the shared detector and adapter-loss callback required by the Kaggle manuscript benchmark.
 
 - Add a matched three-seed comparison of manuscript CLMM-Net and six baselines, with backbone and adapter loss histories.
