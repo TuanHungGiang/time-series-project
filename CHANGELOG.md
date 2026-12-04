@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow larger training batches in the 50-epoch CLMM and baseline benchmark while keeping evaluation batches fixed.
+
 - Finish the CLMM whitening initialization after adapter early stopping, before calibrating or scoring.
 
 - Add a 50-epoch budget with healthy-validation early stopping for all neural baselines and the CLMM-Net backbone and adapter.

@@ -101,6 +101,7 @@ class ResidualAudit:
         rng = np.random.default_rng(seed + 9613)
         channels = values.shape[1]
         training_mask = getattr(args, "training_sensor_mask", None)
+        train_batch = getattr(args, "train_batch_size", args.batch_size)
         monitor = getattr(args, "adapter_epoch_callback", None)
         optimizer = torch.optim.AdamW(self.adapter.parameters(), lr=1e-3, weight_decay=1e-5)
         self.adapter.train()
@@ -108,7 +109,7 @@ class ResidualAudit:
             stop = False
             for rate in RATES:
                 losses = []
-                for ids in torch.as_tensor(rng.permutation(len(values)), device=device).split(args.batch_size):
+                for ids in torch.as_tensor(rng.permutation(len(values)), device=device).split(train_batch):
                     available = (training_mask(rng, rate) if training_mask is not None
                                  else sensor_mask(channels, rate, rng.permutation(channels)))
                     kept = torch.as_tensor(available, device=device)

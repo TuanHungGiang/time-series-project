@@ -143,9 +143,10 @@ def main():
     parser.add_argument("--max-epochs", type=int, default=EPOCHS)
     parser.add_argument("--adapter-max-epochs", type=int, default=ADAPTER_EPOCHS)
     parser.add_argument("--patience", type=int)
+    parser.add_argument("--train-batch-size", type=int, default=BATCH_SIZE)
     cli = parser.parse_args()
-    if min(cli.max_epochs, cli.adapter_max_epochs, cli.patience or 1) < 1 or cli.patience == 0:
-        parser.error("Epoch limits and patience must be positive.")
+    if min(cli.max_epochs, cli.adapter_max_epochs, cli.train_batch_size, cli.patience or 1) < 1 or cli.patience == 0:
+        parser.error("Epoch limits, patience and train batch size must be positive.")
     for path in (cli.z24_root / "metadata/records_manifest.csv", cli.hell_h5,
                  cli.baseline_dir / "run_hellbridge_source_baselines.py"):
         if not path.is_file():
@@ -166,6 +167,9 @@ def main():
     if cli.patience is not None:
         config.update(patience=cli.patience, checkpoint_selection="lowest healthy reference loss",
                       adapter_selection="mean healthy reference observed-channel MSE over the three mask rates")
+    if cli.train_batch_size != BATCH_SIZE:
+        config.update(train_batch_size=cli.train_batch_size, evaluation_batch_size=BATCH_SIZE,
+                      scatterad_train_batch_size=1, tranad_train_microbatch_size=1)
     protocol = cli.out / "protocol.json"
     resolved = json.dumps(config, indent=2)
     if protocol.is_file() and protocol.read_text(encoding="utf-8") != resolved:
@@ -196,7 +200,7 @@ def main():
                     best_rows = LossRows(checkpoint_csv) if needs_checkpoint else None
                     options = dict(patience=cli.patience, checkpoint_log=best_rows)
                     settings = dict(baseline_factory=partial(EarlyStopBaselineBlock, **options),
-                                    epochs=cli.max_epochs)
+                                    epochs=cli.max_epochs, train_batch_size=cli.train_batch_size)
                     if model == NATIVE:
                         settings.update(timesnet_factory=partial(PaperTimesNet, adapter_log=LossRows(adapter_csv),
                                                                  adapter_epochs=cli.adapter_max_epochs, **options),

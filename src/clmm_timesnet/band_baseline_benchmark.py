@@ -50,10 +50,10 @@ class SharedTimesNet(BaselineBlock):
 
 def run_job(cli, dataset, model, seed, out, source, device, *,
             timesnet_factory=SharedTimesNet, timesnet_methods=(NATIVE, CLMM), orient_rows=None,
-            baseline_factory=BaselineBlock, epochs=EPOCHS):
+            baseline_factory=BaselineBlock, epochs=EPOCHS, train_batch_size=BATCH_SIZE):
     args = argparse.Namespace(
         z24_root=cli.z24_root, hell_h5=cli.hell_h5, seed=seed, dataset=dataset,
-        epochs=epochs, batch_size=BATCH_SIZE, z24_windows=Z24_WINDOWS,
+        epochs=epochs, batch_size=BATCH_SIZE, train_batch_size=train_batch_size, z24_windows=Z24_WINDOWS,
         layer_probe=False, replicates=MASKS, active_models=(model,),
         epoch_losses=LossRows(out / "epoch_losses.csv"),
     )

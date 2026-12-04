@@ -1,5 +1,7 @@
 # Current research state
 
+The 50-epoch batch-size comparison has a separate Kaggle launcher with training batch 32 and the original reference and scoring batches. Results are pending.
+
 The 50-epoch manuscript benchmark uses patience 10 on healthy reference loss, restores the best backbone and adapter epochs, and records checkpoint summaries. Real results are pending.
 
 The manuscript CLMM-Net matched rerun uses the six current baselines with the same 1,024-point protocol, three seeds and native score orientation. Kaggle outputs are pending.

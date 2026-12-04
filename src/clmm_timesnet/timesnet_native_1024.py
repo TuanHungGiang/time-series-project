@@ -101,7 +101,8 @@ class Detector:
         if model is not None:
             self.model = model.eval().requires_grad_(False)
         elif method == "native":
-            self.model = fit_timesnet(fit, args.epochs, self.batch_size, device, epoch_callback=epoch_callback)
+            train_batch = getattr(args, "train_batch_size", self.batch_size)
+            self.model = fit_timesnet(fit, args.epochs, train_batch, device, epoch_callback=epoch_callback)
         else:
             self.model = fit_with_dropout(fit, args, seed, device, method)
         self.reference_center = 0.0

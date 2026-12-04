@@ -57,6 +57,10 @@ class EarlyStopBaselineBlock(BaselineBlock):
         self.scaler = Normalizer.fit(fit)
         self.models = {}
         xfit, xref = self.scaler.transform(fit), self.scaler.transform(ref)
+        train_batch = getattr(args, "train_batch_size", args.batch_size)
+        effective = 1 if name == "scatterad" else min(train_batch, len(xfit))
+        print(f"  BATCH {args.dataset}/{group} {name} train={effective} reference={len(xref)} windows",
+              flush=True)
         validate = validation_callback(args.epoch_losses, args.dataset, group, args.seed, name,
                                        xref, args.batch_size, device, source)
         best = BestEpoch(patience)
@@ -77,11 +81,12 @@ class EarlyStopBaselineBlock(BaselineBlock):
         seed_everything(seed)
         try:
             if name == NATIVE:
-                fit_timesnet(xfit, args.epochs, args.batch_size, device, epoch_callback=callback)
+                fit_timesnet(xfit, args.epochs, train_batch, device, epoch_callback=callback)
             elif name == "tranad":
-                fit_tranad(source, xfit, args.epochs, args.batch_size, device, epoch_callback=callback)
+                fit_tranad(source, xfit, args.epochs, train_batch, device, epoch_callback=callback)
             else:
-                fit_scorer(source, name, xfit, args.epochs, args.batch_size, device, epoch_callback=callback)
+                fit_scorer(source, name, xfit, args.epochs, train_batch, device,
+                           epoch_callback=callback, score_batch_size=args.batch_size)
         except StopForValidation:
             pass
         best.finish(model, checkpoint_log, args, group, name, "backbone", args.epochs)

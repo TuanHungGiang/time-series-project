@@ -53,3 +53,23 @@ Mỗi baseline học sâu, backbone dùng chung và adapter CLMM chạy tối đ
 loss và khôi phục checkpoint loss thấp nhất. Adapter chọn theo trung
 bình MSE trên các mask validation cố định ở mức 10%, 30% và 50%. PCA-SPE
 fit một lần mỗi nhóm. Lưu loss và epoch được chọn theo cầu, nhóm và seed.
+
+## Larger training batches
+
+The batch-32 Kaggle comparison changes training batches only. The existing
+reference and scoring behavior remains at batch eight for TimesNet and the
+applicable baselines. Z24 still uses up to eight fit windows per group. The
+HellBridge fit split has 50 windows, so train batch 32 gives two optimizer
+updates per epoch for batched models. TranAD still computes gradients one
+window at a time, and ScatterAD uses its native one-window update.
+The adapter uses the requested training batch and retains its fixed
+healthy-reference masks and evaluation batch. Use a separate output folder
+for each batch value.
+
+## Tiếng Việt · batch train
+
+Cell lớn mặc định batch train 32. Giữ cách chia batch validation và chấm
+điểm như trước. Z24 vẫn có tối đa 8 cửa sổ fit mỗi nhóm. HellBridge có 50
+cửa sổ fit, tương ứng hai bước cập nhật mỗi epoch với batch 32 cho các mô
+hình hỗ trợ. TranAD vẫn tính gradient theo từng cửa sổ và ScatterAD giữ
+cách cập nhật gốc. Batch khác nhau dùng thư mục kết quả khác nhau.

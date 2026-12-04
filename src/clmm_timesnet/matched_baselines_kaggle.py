@@ -72,6 +72,7 @@ class BaselineBlock:
         print(f"{group} | {fit.shape=} {reference.shape=} {seed=}", flush=True)
         normalized_fit, normalized_ref = self.scaler.transform(fit), self.scaler.transform(reference)
         loss_log = getattr(args, "epoch_losses", None)
+        train_batch = getattr(args, "train_batch_size", args.batch_size)
         for model in self.columns:
             print(f"  fitting {model}", flush=True)
             callback = None
@@ -83,11 +84,11 @@ class BaselineBlock:
                 continue
             seed_everything(seed)
             if model == "tranad":
-                scorer = fit_tranad(source, normalized_fit, args.epochs, args.batch_size, device,
+                scorer = fit_tranad(source, normalized_fit, args.epochs, train_batch, device,
                                     epoch_callback=callback)
             else:
-                scorer = fit_scorer(source, model, normalized_fit, args.epochs, args.batch_size, device,
-                                    epoch_callback=callback)
+                scorer = fit_scorer(source, model, normalized_fit, args.epochs, train_batch, device,
+                                    epoch_callback=callback, score_batch_size=args.batch_size)
             if loss_log is not None and model == "pca_spe":
                 log_epoch(loss_log, args.dataset, group, args.seed, model, 0,
                           scorer(normalized_fit).mean(), scorer(normalized_ref).mean(), len(reference), "MSE")

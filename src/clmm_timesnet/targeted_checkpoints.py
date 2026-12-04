@@ -102,7 +102,7 @@ class Scorer:
         return np.concatenate(pieces)
 
 
-def fit_scorer(source, name, values, epochs, batch_size, device, epoch_callback=None):
+def fit_scorer(source, name, values, epochs, batch_size, device, epoch_callback=None, *, score_batch_size=None):
     callback_options = {} if epoch_callback is None else {"epoch_callback": epoch_callback}
     scale = source.FitMinMax(values) if name in ("usad", "tranad") else None
     fit = scale.transform(values) if scale is not None else values
@@ -118,7 +118,8 @@ def fit_scorer(source, name, values, epochs, batch_size, device, epoch_callback=
         state = cnn_ae_1d.fit(fit, epochs, batch_size, device, **callback_options)
     else:
         state = source.fit_reconstructor(name, fit, epochs, batch_size, device, **callback_options)
-    scorer = Scorer(source, name, state, batch_size, device, scaler, edges)
+    eval_batch = batch_size if score_batch_size is None else score_batch_size
+    scorer = Scorer(source, name, state, eval_batch, device, scaler, edges)
     if name == "scatterad":
         inputs = values[:min(3, len(values))]
         np.testing.assert_allclose(scorer(inputs), source.score_scatterad((state, edges), inputs, device),
