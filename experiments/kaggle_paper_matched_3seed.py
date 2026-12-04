@@ -11,7 +11,7 @@ from IPython.display import FileLink, display
 
 WORK = Path("/kaggle/working")
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
-RUNNER = "52220c493a1acc983ad0325224c3ba2453e3ad1c"
+RUNNER = "b943550f4b05171e77fdc4e96f3932e60b6963c9"
 BASELINES = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
 Z24 = Path("/kaggle/input/datasets/giangtunhng/z24-v2/kaggle_z24_split")
 HELL = Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5")
