@@ -1,5 +1,7 @@
 # Current research state
 
+The QUGS and HellBridge benchmark reuses the matched HellBridge training recipe and adds QUGS A time blocks or independent B testing. It exports paired whole-channel-loss plots, scores, and metrics. Real input plots and a synthetic integration check passed locally. The full Kaggle run is pending. See `docs/protocol_qugs_hellbridge.md`.
+
 The 50-epoch batch-size comparison has a separate Kaggle launcher with training batch 32 and the original reference and scoring batches. Results are pending.
 
 The 50-epoch manuscript benchmark uses patience 10 on healthy reference loss, restores the best backbone and adapter epochs, and records checkpoint summaries. Real results are pending.
