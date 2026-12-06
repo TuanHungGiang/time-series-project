@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Audit QUGS and HellBridge baseline scores and add paired observed-channel rescoring for reconstruction baselines.
+
 - Add a matched QUGS and HellBridge benchmark with before/after sensor-loss plots, paired scoring metrics and early-stopped baseline runs.
 
 - Allow larger training batches in the 50-epoch CLMM and baseline benchmark while keeping evaluation batches fixed.
