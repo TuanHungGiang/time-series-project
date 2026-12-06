@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a from-scratch ten-seed Kaggle launcher for the batch-48 QUGS A and HellBridge comparison. Save numeric plot inputs, native ROC/PR coordinates, paired deltas and PDF figures without changing the benchmark calculations.
+
 - Audit QUGS and HellBridge baseline scores and add paired observed-channel rescoring for reconstruction baselines.
 
 - Add a matched QUGS and HellBridge benchmark with before/after sensor-loss plots, paired scoring metrics and early-stopped baseline runs.
