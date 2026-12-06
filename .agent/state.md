@@ -1,5 +1,7 @@
 # Current research state
 
+The QUGS A and HellBridge paper launcher extends the matched batch-48 audit configuration from three to ten seeds, with the original seeds, fit/reference/calibration/test split, masks and native metrics. Optional score audit reuses saved predictions. Numeric plot inputs, paired differences and PDF figures are exported alongside losses and per-window scores. Local source and CSV-interface smoke checks passed on synthetic data; the ten-seed Kaggle run is pending.
+
 The matched QUGS and HellBridge benchmark now has a score audit for native polarity, two-sided healthy calibration and energy dependence. Optional reruns compare native and observed-only residual reduction on the same fitted reconstructors. The audit uses the prior benchmark's windows and masks. Synthetic checks passed; full benchmark-score analysis is pending.
 
 The QUGS and HellBridge benchmark reuses the matched HellBridge training recipe and adds QUGS A time blocks or independent B testing. It exports paired whole-channel-loss plots, scores, and metrics. Real input plots and a synthetic integration check passed locally. The full Kaggle run is pending. See `docs/protocol_qugs_hellbridge.md`.
