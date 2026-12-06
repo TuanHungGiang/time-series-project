@@ -148,6 +148,7 @@ def validate(dataset):
 
 def save_figure(fig, output):
     fig.savefig(output, dpi=170, bbox_inches="tight")
+    fig.savefig(output.with_suffix(".pdf"), bbox_inches="tight")
     plt.close(fig)
 
 
@@ -508,6 +509,7 @@ def main():
     parser.add_argument("--no-clmm", dest="clmm", action="store_false")
     parser.add_argument("--local-scan", action="store_true")
     parser.add_argument("--data-only", action="store_true")
+    parser.add_argument("--paper-exports", action="store_true")
     cli = parser.parse_args()
     if (min(cli.epochs, cli.patience, cli.batch_size) < 1 or len(set(cli.seeds)) != len(cli.seeds)
             or len(set(cli.models)) != len(cli.models)):
@@ -517,7 +519,7 @@ def main():
     torch.set_num_threads(2)
     cli.out.mkdir(parents=True, exist_ok=True)
     config = {key: str(value.resolve()) if isinstance(value, Path) else value for key, value in vars(cli).items()
-              if key not in ("out", "data_only", "baseline_dir")}
+              if key not in ("out", "data_only", "baseline_dir", "paper_exports")}
     config.update(window=LENGTH, mask_replicates=MASK_REPLICATES, conditions=CONDITIONS, calibration_alpha=ALPHA,
                   eval_batch=8, score_direction="upper", protocol="q1350-v1",
                   hellbridge_split="svendsen2022 P2_NM_Z (healthy recordings shared across partitions)",
@@ -540,6 +542,10 @@ def main():
                      for condition, rep, kept in data.masks()]
         pd.DataFrame(mask_rows).to_csv(figure_dir / "sensor_masks.csv", index=False)
         data_diagnostics(data, figure_dir)
+        if cli.paper_exports:
+            from .qugs_hellbridge_paper_exports import export_inputs
+
+            export_inputs(data, figure_dir, Normalizer.fit(data.raw[data.part("fit")]))
         print(f"{data.name} | {data.group} | input={data.raw.shape} | {data.fs} Hz", flush=True)
         print(data.manifest.groupby(["split", "label"]).size().to_string(), flush=True)
     print("DATA_FIGURES_READY", flush=True)
@@ -555,6 +561,12 @@ def main():
         sys.path.insert(0, str(cli.baseline_dir.resolve()))
         source = importlib.import_module("run_hellbridge_source_baselines")
     collect_results(cli, datasets, source)
+    if cli.paper_exports:
+        from .qugs_hellbridge_paper_exports import export_curves, save_paired_tables
+
+        print("Exporting paper-ready numerical curves and paired differences", flush=True)
+        save_paired_tables(cli.out, METRICS)
+        export_curves(cli.out, NAMES)
     print(f"QUGS_HELLBRIDGE_COMPLETE {cli.out}", flush=True)
 
 
