@@ -1,4 +1,4 @@
-"""Audit native and common healthy-only scores, with optional paired observed-MSE reruns."""
+"""Audit native and common healthy-only scores, with optional paired observed-channel reruns."""
 
 import argparse
 import gc
@@ -168,8 +168,8 @@ def training_control(previous, datasets, out):
     logs.to_csv(out / "training_vs_zero_predictor.csv", index=False)
 
 
-class ObservedMSE:
-    """Paired native MSE and observed-only MSE from a single fit and reconstruction call."""
+class ObservedResidual:
+    """Pair native and observed-only error using one fit and the method's original error."""
 
     def __init__(self, block, method):
         self.block = block
@@ -186,8 +186,10 @@ class ObservedMSE:
         masked[:, ~kept] = 0
         if self.model == "pca_spe":
             flat = masked.reshape(len(data), -1)
-            prediction = scorer.state.inverse_transform(scorer.state.transform(flat)).reshape(masked.shape)
-            residual = np.square(masked - prediction).mean(axis=-1)
+            prediction = scorer.state.inverse_transform(scorer.state.transform(flat))
+            squared = np.square(flat - prediction)
+            native = squared.mean(axis=1)
+            observed = squared.reshape(masked.shape)[:, kept].mean(axis=(1, 2))
         else:
             if scorer.scaler is not None:
                 low, high = scorer.scaler
@@ -196,12 +198,13 @@ class ObservedMSE:
             for batch in torch.from_numpy(masked).split(scorer.batch):
                 batch = batch.to(scorer.device)
                 if self.model == "cnn_ae_1d":
-                    predicted = scorer.state(batch)
+                    error = (batch - scorer.state(batch)).abs()
                 else:
                     predicted = scorer.source.model_forward(self.model, scorer.state, batch)
-                pieces.append((batch - predicted).square().mean(dim=-1).cpu().numpy())
-            residual = np.concatenate(pieces)
-        scores = np.log1p(np.stack((residual.mean(axis=1), residual[:, kept].mean(axis=1)), axis=1).astype(np.float64))
+                    error = (batch - predicted).square()
+                pieces.append(torch.stack((error.mean((1, 2)), error[:, kept].mean((1, 2))), dim=1).cpu().numpy())
+            native, observed = np.concatenate(pieces).T
+        scores = np.log1p(np.stack((native, native if kept.all() else observed), axis=1).astype(np.float64))
         return (scores - center) / scale
 
 
@@ -209,7 +212,7 @@ def rerun_observed(cli, config, datasets):
     if not torch.cuda.is_available():
         raise RuntimeError("The optional observed-MSE reruns need a Kaggle GPU")
     if cli.baseline_dir is None:
-        raise ValueError("Observed-MSE reruns need --baseline-dir")
+        raise ValueError("Observed-only reruns need --baseline-dir")
     sys.path.insert(0, str(cli.baseline_dir))
     source = importlib.import_module("run_hellbridge_source_baselines")
     models = [name for name in RERUN if name in config["models"]]
@@ -224,9 +227,9 @@ def rerun_observed(cli, config, datasets):
                 folder.mkdir(parents=True, exist_ok=True)
                 done = folder / "complete.csv"
                 if not done.exists():
-                    print(f"OBSERVED-MSE {data.name} {name} {seed}", flush=True)
+                    print(f"OBSERVED-RESIDUAL {data.name} {name} {seed}", flush=True)
                     native = start_model(data, seed, name, settings, source, folder)
-                    paired = ObservedMSE(native, name)
+                    paired = ObservedResidual(native, name)
                     frame = evaluate(paired, data, seed, folder)
                     pending = done.with_suffix(".tmp")
                     frame.to_csv(pending, index=False)
