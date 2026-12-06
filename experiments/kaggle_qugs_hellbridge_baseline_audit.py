@@ -1,4 +1,4 @@
-# Paste the entire cell into Kaggle. It resumes from the existing benchmark's scores.
+# Paste the entire cell into Kaggle. It reuses saved scores or rebuilds them if missing.
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
@@ -17,11 +17,14 @@ QUGS_A = Path('/kaggle/input/datasets/giangtuanhung/quatar-a/Dataset A')
 HELL_H5 = Path('/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5')
 QUGS_B = None  # Set only when the previous benchmark used A development -> B test.
 CHECK_SIGNAL_ENERGY = True
+REBUILD_IF_MISSING = True  # Rebuild the original three-seed benchmark in a fresh session.
 RERUN_OBSERVED_SCORE = False  # True refits four reconstructors (PCA once), with the original seeds/epochs/batch.
 
-RUN_NAME = 'qugs_hb_A_time_blocks_3seed_e50_p10_b48_clmm1scan1'
+QUGS_MODE = 'A_to_B' if QUGS_B else 'A_time_blocks'
+RUN_NAME = f'qugs_hb_{QUGS_MODE}_3seed_e50_p10_b48_clmm1scan1'
 URL = 'https://github.com/TuanHungGiang/time-series-project.git'
 AUDIT_COMMIT = 'cd7d868c2a98155dac055a31b4f3993b135d5443'
+BENCHMARK_COMMIT = 'e4f2422e2ac03918a8248d703e9074d091701e20'
 SOURCE_COMMIT = '09d81a4466668aa995d76446ae14c1d8e0c216bd'
 
 
@@ -49,12 +52,35 @@ def benchmark_path():
         return expected
     if expected.with_suffix('.zip').is_file():
         return expected.with_suffix('.zip')
-    unpacked = [path.parent for path in INPUT.rglob('impact_all_policies.csv')]
-    archives = list(INPUT.rglob('qugs_hb_*.zip'))
-    candidates = [*unpacked, *archives]
-    if len(candidates) == 1:
-        return candidates[0]
-    raise FileNotFoundError(f'Gắn ZIP kết quả của lượt QUGS–HellBridge trước và đặt PREVIOUS_OUTPUT nếu cần. Tìm thấy: {candidates}')
+    roots = (INPUT, WORK)
+    unpacked = {path.parent for root in roots for path in root.rglob('impact_all_policies.csv')
+                if not any(part.startswith('baseline_audit_input_') for part in path.parts)}
+    exact = {path for path in unpacked if path.name == RUN_NAME}
+    if len(exact) == 1:
+        return exact.pop()
+    if len(unpacked) == 1:
+        return unpacked.pop()
+    if unpacked:
+        raise ValueError(f'Tìm thấy nhiều thư mục benchmark. Đặt PREVIOUS_OUTPUT. {sorted(unpacked)}')
+
+    archives = {path for root in roots for path in root.rglob('*.zip') if is_benchmark_zip(path)}
+    exact = {path for path in archives if path.stem == RUN_NAME}
+    if len(exact) == 1:
+        return exact.pop()
+    if len(archives) == 1:
+        return archives.pop()
+    if archives:
+        raise ValueError(f'Tìm thấy nhiều ZIP benchmark. Đặt PREVIOUS_OUTPUT. {sorted(archives)}')
+    return None
+
+
+def is_benchmark_zip(path):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = [PurePosixPath(name).name for name in archive.namelist()]
+            return 'impact_all_policies.csv' in names and 'scores.csv.gz' in names
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def unpack_output(path):
@@ -62,7 +88,9 @@ def unpack_output(path):
         return path
     if not path.is_file() or not zipfile.is_zipfile(path):
         raise FileNotFoundError(f'Không tìm thấy thư mục hoặc ZIP kết quả hợp lệ: {path}')
-    identifier = hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:12]
+    file_info = path.stat()
+    fingerprint = f'{path.resolve()}|{file_info.st_size}|{file_info.st_mtime_ns}'
+    identifier = hashlib.sha256(fingerprint.encode()).hexdigest()[:12]
     target = WORK / f'baseline_audit_input_{identifier}'
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
@@ -88,15 +116,64 @@ def unpack_output(path):
     return target
 
 
+def runner_env(repo):
+    return dict(os.environ, PYTHONPATH=str(repo / 'src'), PYTHONIOENCODING='utf-8',
+                OMP_NUM_THREADS='2', OPENBLAS_NUM_THREADS='2')
+
+
+def ensure_gpu():
+    import torch
+    if not torch.cuda.is_available():
+        raise RuntimeError('Bật GPU trong Kaggle Settings để train. Nếu có ZIP cũ, gắn ZIP để audit trên CPU.')
+
+
+def rebuild_benchmark(out):
+    ensure_gpu()
+    benchmark = checkout(BENCHMARK_COMMIT)
+    source = checkout(SOURCE_COMMIT) / 'research/mdr_shm_kaggle'
+    probe = subprocess.run([sys.executable, '-c', 'from torch_geometric.nn import GATConv'], capture_output=True)
+    if probe.returncode:
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '--retries', '1', '--timeout', '20',
+                        'torch-geometric==2.7.0'], check=True)
+        subprocess.run([sys.executable, '-c', 'from torch_geometric.nn import GATConv'], check=True)
+    if not (source / 'run_hellbridge_source_baselines.py').is_file():
+        raise FileNotFoundError(f'Thiếu mã nguồn baseline trong {source}')
+    command = [sys.executable, '-u', '-m', 'clmm_timesnet.qugs_hellbridge_benchmark',
+               '--qugs-a', str(QUGS_A), '--hell-h5', str(HELL_H5), '--out', str(out),
+               '--baseline-dir', str(source), '--epochs', '50', '--patience', '10', '--batch-size', '48',
+               '--seeds', '20270905', '20270913', '20270929', '--local-scan', '--models',
+               'pca_spe', 'timesnet_native', 'tranad', 'moderntcn', 'scatterad', 'cnn_ae_1d', 'relative_energy']
+    if QUGS_B is not None:
+        command += ['--qugs-b', str(QUGS_B)]
+    print('Không tìm thấy điểm đã lưu. Bắt đầu benchmark 3 seed, tối đa 50 epoch, patience 10, batch 48.', flush=True)
+    subprocess.run(command, cwd=WORK, env=runner_env(benchmark), check=True)
+    if not (out / 'impact_all_policies.csv').is_file():
+        raise RuntimeError(f'Benchmark chưa tạo đủ kết quả trong {out}')
+    archive = Path(shutil.make_archive(str(out), 'zip', root_dir=out))
+    print('ZIP benchmark dùng lại cho các session sau', flush=True)
+    display(FileLink(str(archive.relative_to(WORK))))
+    return out
+
+
 if not INPUT.is_dir():
     raise RuntimeError('Cell này chạy trên Kaggle.')
 WORK.mkdir(parents=True, exist_ok=True)
-previous = unpack_output(benchmark_path())
-if not (previous / 'impact_all_policies.csv').is_file():
-    raise FileNotFoundError('Cần thư mục kết quả đầy đủ có impact_all_policies.csv và các tệp scores.csv.gz.')
-if CHECK_SIGNAL_ENERGY or RERUN_OBSERVED_SCORE:
+source_path = benchmark_path()
+if source_path is None and not REBUILD_IF_MISSING:
+    raise FileNotFoundError('Gắn ZIP benchmark hoặc bật REBUILD_IF_MISSING để tạo lại điểm.')
+if CHECK_SIGNAL_ENERGY or RERUN_OBSERVED_SCORE or source_path is None:
     if not QUGS_A.is_dir() or not HELL_H5.is_file():
         raise FileNotFoundError(f'Kiểm tra đường dẫn dữ liệu. QUGS={QUGS_A}, HellBridge={HELL_H5}')
+    if QUGS_B is not None and not Path(QUGS_B).is_dir():
+        raise FileNotFoundError(QUGS_B)
+
+if source_path is None:
+    previous = rebuild_benchmark(WORK / RUN_NAME)
+else:
+    previous = unpack_output(source_path)
+    print(f'Dùng lại điểm benchmark từ {source_path}', flush=True)
+if not (previous / 'impact_all_policies.csv').is_file():
+    raise FileNotFoundError('Cần thư mục kết quả đầy đủ có impact_all_policies.csv và các tệp scores.csv.gz.')
 
 run_id = hashlib.sha256(str(previous.resolve()).encode()).hexdigest()[:10]
 out = WORK / f'baseline_fair_audit_{run_id}_observed{int(RERUN_OBSERVED_SCORE)}'
@@ -108,10 +185,10 @@ if CHECK_SIGNAL_ENERGY or RERUN_OBSERVED_SCORE:
     if QUGS_B is not None:
         args += ['--qugs-b', str(QUGS_B)]
 if RERUN_OBSERVED_SCORE:
+    ensure_gpu()
     baseline_dir = checkout(SOURCE_COMMIT) / 'research/mdr_shm_kaggle'
     args += ['--rescore-observed', '--baseline-dir', str(baseline_dir)]
-env = dict(os.environ, PYTHONPATH=str(runner / 'src'), PYTHONIOENCODING='utf-8', OMP_NUM_THREADS='2', OPENBLAS_NUM_THREADS='2')
-subprocess.run(args, cwd=WORK, env=env, check=True)
+subprocess.run(args, cwd=WORK, env=runner_env(runner), check=True)
 
 table = pd.read_csv(out / 'audit_mean_sd.csv')
 columns = ['dataset', 'condition', 'method', 'seeds', 'native_auc_mean', 'two_tail_auc_mean',
