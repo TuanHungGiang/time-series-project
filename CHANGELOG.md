@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Evaluate matched observed-channel and all-slot residual scores and compare fixed healthy-priority sensor-loss groups with random masks on QUGS A and HellBridge. Save per-state results, healthy proxy ranks and model weights.
+
 - Extend the QUGS and HellBridge single-sensor sweep to every matched baseline and CLMM Local Scan. Save matched native and healthy-only two-tail results and paired comparisons with deterministic controls.
 
 - Add a QUGS A and HellBridge single-channel loss sweep for TimesNet and CLMM with per-state metrics, signed clean-relative changes, figures, and weights. Compute the gain center for a one-channel loss from the matching healthy reference mask.
