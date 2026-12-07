@@ -1,5 +1,7 @@
 # Current research state
 
+The matched single-sensor benchmark now reports CLMM Local Scan as the sole proposed row against PCA-SPE, TimesNet, TranAD, ModernTCN, ScatterAD, CNN-AE 1D and Relative Energy. It preserves native scoring and reports a healthy-only two-tail audit. The audit and per-state AUC calculations match archived QUGS and HellBridge outputs. New single-channel training is pending. See `docs/protocol_qugs_hellbridge_sensor_baselines.md`.
+
 The matched QUGS A and HellBridge ten-seed run completed on Kaggle. A single-sensor follow-up reuses its fit/reference/calibration/test protocol, freezes the TimesNet backbone and CLMM adapter after training, and evaluates all 30/40 individual channel losses. It exports paired clean-relative drops, damage-state AUC, plots, and weights. Synthetic checks passed, and the state-AUC export matched 384 values from the archived HellBridge benchmark. Real single-channel results are pending. See `docs/protocol_qugs_hellbridge_single_sensor.md`.
 
 The QUGS A and HellBridge paper launcher extends the matched batch-48 audit configuration from three to ten seeds, with the original seeds, fit/reference/calibration/test split, masks and native metrics. Optional score audit reuses saved predictions. Numeric plot inputs, paired differences and PDF figures are exported alongside losses and per-window scores. Local source and CSV-interface smoke checks passed on synthetic data; the ten-seed Kaggle run is pending.
