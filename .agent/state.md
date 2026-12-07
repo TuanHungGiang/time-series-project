@@ -1,5 +1,7 @@
 # Current research state
 
+The observed-sensor QUGS A and HellBridge benchmark adds matched observed-channel and all-slot pooling with fixed weights, a standard-scale MSE control, and single, random and healthy-priority masks. Synthetic checks passed for the mask design, both pooling supports and paired statistics. New real-data training and scoring are pending. See `docs/protocol_qugs_hellbridge_observed_sensors.md`.
+
 The matched single-sensor benchmark now reports CLMM Local Scan as the sole proposed row against PCA-SPE, TimesNet, TranAD, ModernTCN, ScatterAD, CNN-AE 1D and Relative Energy. It preserves native scoring and reports a healthy-only two-tail audit. The audit and per-state AUC calculations match archived QUGS and HellBridge outputs. New single-channel training is pending. See `docs/protocol_qugs_hellbridge_sensor_baselines.md`.
 
 The matched QUGS A and HellBridge ten-seed run completed on Kaggle. A single-sensor follow-up reuses its fit/reference/calibration/test protocol, freezes the TimesNet backbone and CLMM adapter after training, and evaluates all 30/40 individual channel losses. It exports paired clean-relative drops, damage-state AUC, plots, and weights. Synthetic checks passed, and the state-AUC export matched 384 values from the archived HellBridge benchmark. Real single-channel results are pending. See `docs/protocol_qugs_hellbridge_single_sensor.md`.
