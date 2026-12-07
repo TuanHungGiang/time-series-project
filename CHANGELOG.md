@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extend the QUGS and HellBridge single-sensor sweep to every matched baseline and CLMM Local Scan. Save matched native and healthy-only two-tail results and paired comparisons with deterministic controls.
+
 - Add a QUGS A and HellBridge single-channel loss sweep for TimesNet and CLMM with per-state metrics, signed clean-relative changes, figures, and weights. Compute the gain center for a one-channel loss from the matching healthy reference mask.
 
 - Add a from-scratch ten-seed Kaggle launcher for the batch-48 QUGS A and HellBridge comparison. Save numeric plot inputs, native ROC/PR coordinates, paired deltas and PDF figures without changing the benchmark calculations.
