@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pre-register whole-group sensor removal on QUGS A and HellBridge (q1360-group-removal-v1): fixed sensor groups, size-matched random controls, excess-drop endpoints and a score-shift diagnostic. No code or results yet.
+
 - Evaluate matched observed-channel and all-slot residual scores and compare fixed healthy-priority sensor-loss groups with random masks on QUGS A and HellBridge. Save per-state results, healthy proxy ranks and model weights.
 
 - Extend the QUGS and HellBridge single-sensor sweep to every matched baseline and CLMM Local Scan. Save matched native and healthy-only two-tail results and paired comparisons with deterministic controls.
