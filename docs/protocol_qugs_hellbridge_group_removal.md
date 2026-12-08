@@ -8,7 +8,7 @@ Which group of sensors, when removed entirely, lowers damage detection most for 
 ### Fixed before running
 - Data, windows, splits, preprocessing, healthy development, seeds, and training settings follow [q1350](protocol_qugs_hellbridge_observed_sensors.md): QUGS A time blocks and HellBridge P2_NM_Z, 1,024-point windows, ten seeds (20270905 to 20280103), batch 48, at most 50 epochs, patience 10.
 - Models: CLMM Local Scan (proposed), TimesNet, TranAD, ModernTCN, CNN-AE 1D, ScatterAD, and PCA-SPE. Relative Energy is not part of this study, because it is a training-free energy statistic rather than a reconstruction detector. Its q1350 results remain in that run.
-- Weights: the q1350 weights are loaded and checked by hash. Models whose weights are missing are retrained with the same seed and settings, and the run log records them. Masks act only at test time, so no model is fitted again for a mask.
+- Training (amended before any run): the q1350 runner saves weights but has no loader, so every model is retrained with the q1350 seeds and settings through the same training code. Each model is fitted once per seed. Masks act only at test time, so no model is fitted again for a mask. Complete-input AUC is compared with q1350 as a reproducibility check.
 - Groups are fixed in [sensor_groups_q1360.json](../configs/experiments/sensor_groups_q1360.json), using healthy fit data or the instrumentation drawing only:
   - HellBridge: ten deck sections S1–S10 of four sensors each. Healthy-correlation clustering with K=10 reproduces these sections exactly.
   - QUGS: six healthy-correlation clusters C1–C6 (primary). Six contiguous index blocks B1–B6 of five channels serve as a layout-agnostic control grouping.
@@ -18,7 +18,7 @@ Which group of sensors, when removed entirely, lowers damage detection most for 
 1. Complete input.
 2. Leave one group out: every group in every grouping (HellBridge 10, QUGS 6 + 6).
 3. Region loss: pairs of groups (HellBridge 9 adjacent section pairs; QUGS all 15 cluster pairs).
-4. Size-matched random controls: 20 masks for each distinct removal size in conditions 2 and 3. Each channel is removed equally often, and the masks are shared across seeds (rule in the config).
+4. Size-matched random controls: 20 masks for each distinct removal size in conditions 2 and 3. Each fresh random permutation of the channels is cut into consecutive blocks of that size, and leftover channels are discarded, so channels are removed nearly equally often. Masks identical to a group, a pair or an earlier control are skipped. The masks are shared across seeds.
 
 ### Endpoints
 For model m, seed s and group g, the drop is Δ = AUC(complete) − AUC(group removed). The size-matched control drop Δ_rand(n) is the mean over the 20 random masks of the same size n.
@@ -47,7 +47,7 @@ Bỏ trọn nhóm sensor nào thì khả năng phát hiện hư hỏng của t�
 ### Cố định trước khi chạy
 - Dữ liệu, cửa sổ, split, tiền xử lý, phần phát triển healthy, seed và cấu hình huấn luyện giữ như [q1350](protocol_qugs_hellbridge_observed_sensors.md): QUGS A chia theo khối thời gian và HellBridge P2_NM_Z, cửa sổ 1.024 điểm, 10 seed (20270905 đến 20280103), batch 48, tối đa 50 epoch, patience 10.
 - Mô hình: CLMM Local Scan (đề xuất), TimesNet, TranAD, ModernTCN, CNN-AE 1D, ScatterAD và PCA-SPE. Relative Energy không thuộc nghiên cứu này, vì nó là thống kê năng lượng không huấn luyện, không phải bộ phát hiện dựa trên tái tạo. Kết quả q1350 của nó vẫn giữ nguyên trong lượt đó.
-- Trọng số: nạp trọng số q1350 và kiểm tra hash. Mô hình nào thiếu trọng số thì huấn luyện lại với cùng seed và cấu hình, và ghi vào log. Mask chỉ áp dụng lúc chấm test, nên không mô hình nào được fit lại theo mask.
+- Huấn luyện (sửa trước khi chạy): runner q1350 lưu trọng số nhưng không có hàm nạp lại, nên mọi mô hình được huấn luyện lại với seed và cấu hình của q1350, qua cùng mã huấn luyện. Mỗi mô hình fit một lần cho mỗi seed. Mask chỉ áp dụng lúc chấm test, nên không mô hình nào được fit lại theo mask. AUC với đầu vào đầy đủ được so với q1350 để kiểm tra khả năng tái lập.
 - Các nhóm được cố định trong [sensor_groups_q1360.json](../configs/experiments/sensor_groups_q1360.json), chỉ dựa trên dữ liệu healthy fit hoặc sơ đồ lắp đặt:
   - HellBridge: 10 mặt cắt mặt cầu S1–S10, mỗi mặt cắt 4 sensor. Gom cụm theo tương quan healthy với K=10 cho ra đúng 10 mặt cắt này.
   - QUGS: 6 cụm tương quan healthy C1–C6 (nhóm chính). Thêm 6 khối chỉ số liên tiếp B1–B6, mỗi khối 5 kênh, làm cách chia đối chứng không phụ thuộc bố trí.
@@ -57,7 +57,7 @@ Bỏ trọn nhóm sensor nào thì khả năng phát hiện hư hỏng của t�
 1. Đầu vào đầy đủ.
 2. Bỏ trọn một nhóm: mọi nhóm của mọi cách chia (HellBridge 10, QUGS 6 + 6).
 3. Mất cả vùng: bỏ cặp nhóm (HellBridge 9 cặp mặt cắt kề nhau; QUGS cả 15 cặp cụm).
-4. Đối chứng ngẫu nhiên cùng số sensor: 20 mask cho mỗi số lượng sensor bị bỏ xuất hiện ở điều kiện 2 và 3. Mỗi kênh bị bỏ cùng số lần, và các mask dùng chung cho mọi seed (quy tắc ghi trong config).
+4. Đối chứng ngẫu nhiên cùng số sensor: 20 mask cho mỗi số lượng sensor bị bỏ xuất hiện ở điều kiện 2 và 3. Mỗi hoán vị ngẫu nhiên mới của các kênh được cắt thành các khối liên tiếp có kích thước đó, phần kênh thừa bị bỏ, nên các kênh bị bỏ với số lần gần như bằng nhau. Bỏ qua mask trùng với một nhóm, một cặp hoặc một mask đối chứng trước đó. Các mask dùng chung cho mọi seed.
 
 ### Chỉ tiêu
 Với mô hình m, seed s và nhóm g, mức giảm là Δ = AUC(đầy đủ) − AUC(bỏ nhóm). Mức giảm đối chứng Δ_rand(n) là trung bình trên 20 mask ngẫu nhiên có cùng số sensor n.

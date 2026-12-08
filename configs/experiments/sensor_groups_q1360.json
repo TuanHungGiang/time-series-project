@@ -47,7 +47,7 @@
   },
   "random_controls": {
     "per_size": 20,
-    "rule": "For each distinct removal size n, concatenate independent permutations of all channels and cut consecutive blocks of n, so each channel is removed equally often. RNG key: q1360-group-control/<dataset>/<n>. Drop any control identical to a group mask and draw again.",
+    "rule": "For each distinct removal size n, cut each fresh permutation of all channels into consecutive blocks of n and discard the leftover channels, so channels are removed nearly equally often. RNG: sha256 of q1360-group-control/<dataset>/<n>. Skip any block identical to a group, a pair or an earlier control.",
     "shared_across_seeds": true
   },
   "prestated_posthoc_expectations": {

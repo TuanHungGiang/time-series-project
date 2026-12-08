@@ -1,5 +1,7 @@
 # Current research state
 
+The q1360 whole-group sensor removal study removes fixed sensor groups (HellBridge deck sections, QUGS healthy-correlation clusters and index blocks) and group pairs at test time, against 20 size-matched random masks per size. Endpoints E1-E5 and the score-shift diagnostic were fixed before running. Synthetic checks passed for the mask design, endpoints and figures. The Kaggle run is pending. See `docs/protocol_qugs_hellbridge_group_removal.md`.
+
 The observed-sensor QUGS A and HellBridge benchmark adds matched observed-channel and all-slot pooling with fixed weights, a standard-scale MSE control, and single, random and healthy-priority masks. Synthetic checks passed for the mask design, both pooling supports and paired statistics. New real-data training and scoring are pending. See `docs/protocol_qugs_hellbridge_observed_sensors.md`.
 
 The matched single-sensor benchmark now reports CLMM Local Scan as the sole proposed row against PCA-SPE, TimesNet, TranAD, ModernTCN, ScatterAD, CNN-AE 1D and Relative Energy. It preserves native scoring and reports a healthy-only two-tail audit. The audit and per-state AUC calculations match archived QUGS and HellBridge outputs. New single-channel training is pending. See `docs/protocol_qugs_hellbridge_sensor_baselines.md`.

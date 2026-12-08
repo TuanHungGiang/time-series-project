@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the q1360 whole-group sensor removal runner and Kaggle launcher. It retrains the q1350 models with the same seeds, scores fixed groups, group pairs and size-matched random masks, and writes endpoint tables E1-E5, a score-shift diagnostic and heatmaps. Synthetic checks passed; real results are pending.
+
 - Pre-register whole-group sensor removal on QUGS A and HellBridge (q1360-group-removal-v1): fixed sensor groups, size-matched random controls, excess-drop endpoints and a score-shift diagnostic. No code or results yet.
 
 - Evaluate matched observed-channel and all-slot residual scores and compare fixed healthy-priority sensor-loss groups with random masks on QUGS A and HellBridge. Save per-state results, healthy proxy ranks and model weights.
