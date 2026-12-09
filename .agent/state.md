@@ -1,5 +1,7 @@
 # Current research state
 
+Protocol q1370 reruns the baselines as their official code does: official input length, architecture, optimiser, schedule, epoch budget and checkpoint rule, a shared training batch, measured-channel damage indices, AR(5)-MSD, and per-window scoring for TimesNet-1024 and CLMM-Net. Only syntax checks have been run; the one-seed batch-60 Kaggle run is pending. See `docs/protocol_official_baselines.md`.
+
 The q1360 whole-group sensor removal study removes fixed sensor groups (HellBridge deck sections, QUGS healthy-correlation clusters and index blocks) and group pairs at test time, against 20 size-matched random masks per size. Endpoints E1-E5 and the score-shift diagnostic were fixed before running. Synthetic checks passed for the mask design, endpoints and figures. The Kaggle run is pending. See `docs/protocol_qugs_hellbridge_group_removal.md`.
 
 The observed-sensor QUGS A and HellBridge benchmark adds matched observed-channel and all-slot pooling with fixed weights, a standard-scale MSE control, and single, random and healthy-priority masks. Synthetic checks passed for the mask design, both pooling supports and paired statistics. New real-data training and scoring are pending. See `docs/protocol_qugs_hellbridge_observed_sensors.md`.

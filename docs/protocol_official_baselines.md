@@ -1,0 +1,44 @@
+# Protocol q1370: baselines run as their official code does
+
+Code: `src/clmm_timesnet/official_baselines.py`, `src/clmm_timesnet/official_benchmark.py`.
+Launcher: `experiments/kaggle_official_baselines_1seed.py` (one seed, training batch 60).
+
+## Why
+
+The q1350 runner trained every network on whole 1,024-sample windows at batch 48. With 32 (QUGS A) or 50 (HellBridge) fit windows this gave one or two optimiser steps per epoch. TranAD and ScatterAD also differed from their official code, reconstruction baselines scored zero-filled channels, and TimesNet chose its periods from batches that mixed test windows.
+
+## What each baseline now follows
+
+| Model | Input length | Optimiser, rate, schedule | Epochs, checkpoint | Official source |
+|---|---|---|---|---|
+| TimesNet | 100 | Adam 1e-4, type1 (halve each epoch after the second) | 3, best validation, patience 3 | TSLib `scripts/anomaly_detection/PSM/TimesNet.sh`; d_model 64, d_ff 64, e_layers 2, top_k 3, num_kernels 6 |
+| ModernTCN | 100 | Adam 3e-4, type1 | 2, best validation, patience 10 | `ModernTCN-detection/scripts/SWaT.sh`; patch 8/4, blocks [3], kernels 51/5, dims 128, dw_dims 256, RevIN without affine |
+| TranAD | 10 (window ending one step before t) | AdamW 1e-4, weight decay 1e-5, StepLR(5, 0.9) | 5, last epoch | `src/models.py`, `main.py`; epoch-weighted two-phase loss, no shuffling, min-max scaling on training data |
+| ScatterAD | 110, temporal edges of radius 1 | Adam 1e-4 | 10, last epoch | `scripts/MSL.sh`, `solver.py`; hidden 512, two GAT layers, score 1/min distance + temporal inconsistency |
+| CNN-AE 1D | 288 | Adam 1e-3 (eps 1e-7) | up to 50, early stop patience 5, last epoch | Keras `timeseries_anomaly_detection.py`; MSE training, MAE score |
+| AR(5)-MSD | whole window | AR(5) per channel, Mahalanobis distance | 20 noisy copies at SNR 20 | Svendsen et al. (2022) |
+| PCA-SPE | whole window | PCA, 95% variance | - | - |
+
+## Changes that apply to every model
+
+- The training batch is the same for all models (60 in the launcher; the official scripts use 128).
+- Training uses every stride-1 sub-window of the healthy fit windows. The healthy reference windows play the role of the official validation split.
+- A 1,024-sample window is scored by tiling it with non-overlapping sub-windows, with the last tile aligned to the window end. Per-step scores are averaged where tiles overlap, then over time.
+- A missing channel is set to zero after z-scoring. The damage index averages error over the measured channels only. ScatterAD scores time-step nodes, so it has no channel average.
+- Each window is scored on its own. TimesNet-1024 and CLMM-Net are scored with batch 1.
+
+## Deviations from the official code
+
+- ScatterAD: the official `center` is a 1-D vector normalised with `norm(dim=1)`, which raises an error. It is created as `[1, hidden]`, the shape the rest of the code assumes. The official model reads a PyG `Batch`; here it receives node features and edges directly.
+- TranAD runs in float32 instead of float64. The learning rate is SMD's value (1e-4); the official value depends on the dataset.
+- Official thresholds that use the test set (TSLib, ModernTCN and ScatterAD anomaly ratio, TranAD POT) and point adjustment are not used. Every method uses the same healthy calibration threshold.
+- The validation split is the healthy reference set, not the last 20% of the training series.
+- AR(5)-MSD uses fit and reference windows for training. The Monte Carlo threshold from the paper is not used, because all methods share the calibration threshold.
+
+## CLMM-Net
+
+CLMM-Net and its TimesNet-1024 backbone are unchanged. They use `--clmm-epochs` (default 50) with patience 10 at the shared batch. A training batch of 60 is larger than both fit sets, so the backbone takes one (QUGS) or one to two (HellBridge) steps per epoch. This should be reported with the results.
+
+## Status
+
+Only syntax checks have been run on the code; it has not been trained or scored yet. Results are pending.
