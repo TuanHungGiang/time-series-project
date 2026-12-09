@@ -25,6 +25,7 @@ from clmm_timesnet.early_stop_baselines import EarlyStopBaselineBlock
 from clmm_timesnet.hellbridge_spectral_kaggle import calibration_cutoff, healthy_scale
 from clmm_timesnet.mask_pair_block import cases
 from clmm_timesnet.metrics import publication_metrics, recall_at_fpr
+from clmm_timesnet.score_views import pauc
 from clmm_timesnet.paper_matched_benchmark import PaperTimesNet
 from clmm_timesnet.timesnet_native_1024 import LENGTH, load_hellbridge
 
@@ -311,7 +312,7 @@ def rank_changes(y, clean, masked):
                 wrong_to_correct=float((incorrect & (b > 0)).sum() / max(1, incorrect.sum())))
 
 
-def evaluate(block, dataset, seed, folder):
+def evaluate(block, dataset, seed, folder, extend=None):
     manifest = dataset.manifest
     val, test = dataset.part("val"), dataset.part("test")
     clean_test, clean_cal = None, None
@@ -320,13 +321,19 @@ def evaluate(block, dataset, seed, folder):
     score_frames, metric_rows, state_rows = [], [], []
     for condition, replicate, kept in dataset.masks():
         cal, scores = block.scores(*val_input, kept=kept), block.scores(*test_input, kept=kept)
-        if (scores.shape != (len(test), len(block.columns)) or cal.shape != (len(val), len(block.columns)) or
+        columns = tuple(block.columns)
+        if extend is not None:
+            if scores.shape != (len(test), len(columns)) or cal.shape != (len(val), len(columns)):
+                raise ValueError(f"Invalid base scores in {dataset.name}/{condition}/{replicate}")
+            columns, cal, scores = extend(columns, cal, scores, kept, condition, replicate)
+            columns = tuple(columns)
+        if (scores.shape != (len(test), len(columns)) or cal.shape != (len(val), len(columns)) or
                 not np.isfinite(scores).all() or not np.isfinite(cal).all()):
             raise ValueError(f"Invalid scores in {dataset.name}/{condition}/{replicate}")
         if condition == "clean":
             clean_test, clean_cal = scores.copy(), cal.copy()
             clean_auc = [publication_metrics(y, column, np.inf)["auc"] for column in scores.T]
-        for i, method in enumerate(block.columns):
+        for i, method in enumerate(columns):
             metrics = dict(dataset=dataset.name, seed=seed, method=method, condition=condition, replicate=replicate)
             values = scores[:, i]
             ranks = rank_changes(y, clean_test[:, i], values)
@@ -334,14 +341,14 @@ def evaluate(block, dataset, seed, folder):
                 threshold = calibration_cutoff(reference[:, i], ALPHA)
                 stats = publication_metrics(y, values, threshold)
                 metric_rows.append(dict(**metrics, policy=policy, threshold=threshold, **{m:stats[m] for m in METRICS[:-1]},
-                                        recall_low_fpr=recall_at_fpr(y, values, ALPHA), delta_auc=stats["auc"] - clean_auc[i],
+                                        recall_low_fpr=recall_at_fpr(y, values, ALPHA), pauc=pauc(y, values), delta_auc=stats["auc"] - clean_auc[i],
                                         **ranks))
                 for state, indices in manifest.loc[test].groupby("state", sort=True).indices.items():
                     state_rows.append(dict(**metrics, policy=policy, state=state, windows=len(indices),
                                            alarm_rate=float((values[indices] >= threshold).mean())))
         for index, values in ((val, cal), (test, scores)):
             frame = manifest.loc[index, ["sample_id", "record_id", "split", "state", "label", "start", "stop"]].copy()
-            frame[list(block.columns)] = values
+            frame[list(columns)] = values
             score_frames.append(frame.assign(condition=condition, replicate=replicate))
     pd.concat(score_frames, ignore_index=True).to_csv(folder / "scores.csv.gz", index=False)
     pd.DataFrame(state_rows).to_csv(folder / "alarms_by_state.csv", index=False)

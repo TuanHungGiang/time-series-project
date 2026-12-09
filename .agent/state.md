@@ -131,3 +131,5 @@ The Kaggle baseline launcher logs training loss at each epoch and saves per-seed
 The one-seed baseline diagnostic repeats the matched protocol and evaluates each training objective on held-out healthy reference windows after every epoch. The alarm calibration and test partitions remain separate.
 
 Q1370 Amendment 1 fixes the score-parity rules before the run: raw score primary, S2 energy-adjusted and S3 two-sided views for every detector, energy-only and random controls, extra metrics, Local Scan on baselines as an ablation, shared budget. The S2 values seen on q1350 QUGS A checkpoints are exploratory. Not committed yet; no code written.
+
+Q1370 score views are implemented (`score_views.py`, `--views` default on, pAUC added to the metrics). Verified on synthetic data only. Pending: Local Scan on channel-wise baselines (rule 6), the Kaggle run, and checking S2 on HellBridge.

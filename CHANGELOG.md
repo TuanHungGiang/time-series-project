@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- q1370 score views: `score_views.py` and `--views` add energy-adjusted (S2) and two-sided (S3) scores for every detector, energy-only and random controls, and pAUC 0.05 (`evaluate` gets an optional `extend` hook; raw scores unchanged). Synthetic check only; Local Scan on baselines still pending.
+
 - q1370 Amendment 1 (EN and VI protocol only, no code yet): score parity for all detectors. The raw score stays primary; energy-adjusted (S2) and two-sided (S3) views, energy-only and random controls, pAUC 0.05 and balanced accuracy are added with one shared rule, and Local Scan is an ablation row on the channel-wise baselines. The q1350 S2 numbers on QUGS A are marked exploratory.
 
 - q1370: cap every deep model at 50 epochs with early stopping (patience 10 on healthy validation loss, best epoch restored); TranAD validation uses the phase-2 error. `--max-epochs 0` keeps the official budgets.

@@ -66,3 +66,5 @@ Rules, fixed before any q1370 result is read:
 7. **Budget parity.** CLMM-Net, TimesNet and every baseline use the shared cap of 50 epochs with early stopping, the same batch, the same ten seeds and the same calibration windows. No hyperparameter is chosen on test windows. If a grid is added later, it is chosen on healthy validation loss only and CLMM-Net receives the same grid.
 
 Failures (a secondary view that lowers ROC-AUC, a control that matches CLMM-Net) are recorded in NEGATIVE_RESULTS.md.
+
+Implementation status of Amendment 1 (`src/clmm_timesnet/score_views.py`, `--views`, on by default): S2, S3, the energy-only and random controls, pAUC 0.05 and the existing balanced accuracy are implemented and pass a synthetic check (raw view identical with and without the hook). Views are written as extra methods named `<name>__s2` and `<name>__s3`, and the controls `energy_only` and `random`, in the same `scores.csv.gz` and metric tables. Rule 6 (Local Scan on the channel-wise baselines) is not implemented yet because the baselines do not expose per-channel errors; it stays pending. Nothing has been trained or scored with this code.

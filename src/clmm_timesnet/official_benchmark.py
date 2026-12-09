@@ -25,12 +25,14 @@ import torch
 from .band_baseline_benchmark import LossRows
 from .official_baselines import FACTORIES, RECIPES, OfficialDeepBaseline
 from .paper_matched_benchmark import PaperTimesNet
+from .score_views import make_extender
 from .qugs_hellbridge_benchmark import (
     ALPHA, CONDITIONS, LENGTH, METRICS, MASK_REPLICATES, LocalScanTimesNet, RelativeEnergy,
     evaluate, load_hb, load_qugs, validate,
 )
 
 PROTOCOL = "q1370-official-baselines-v1"
+METRICS_ALL = (*METRICS, "pauc")
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
          20271109, 20271123, 20271207, 20271219, 20280103)
 DEEP = tuple(RECIPES)
@@ -83,7 +85,11 @@ def run(cli, datasets):
                 started = time.perf_counter()
                 block = build(model, data, seed, cli, folder)
                 fitted = time.perf_counter() - started
-                frame = evaluate(block, data, seed, folder)
+                extend = None
+                if cli.views:
+                    extend = make_extender(data.raw[data.part("val")], data.raw[data.part("test")], seed,
+                                           controls=model == "relative_energy")
+                frame = evaluate(block, data, seed, folder, extend=extend)
                 cost = dict(dataset=data.name, model=model, seed=seed, fit_seconds=fitted,
                             total_seconds=time.perf_counter() - started,
                             parameters=getattr(block, "parameters", np.nan),
@@ -102,15 +108,21 @@ def run(cli, datasets):
     return pd.concat(frames, ignore_index=True), pd.concat(costs, ignore_index=True) if costs else pd.DataFrame()
 
 
+def display(method):
+    base, _, view = method.partition("__")
+    label = NAMES.get(base, base.replace("_", " ").title())
+    return label + {"": "", "s2": " [S2 energy-adjusted]", "s3": " [S3 two-sided]"}[view]
+
+
 def summarize(metrics, costs, out):
     metrics.to_csv(out / "per_mask_metrics.csv", index=False)
     keys = ["dataset", "method", "condition", "policy"]
-    per_seed = metrics.groupby([*keys, "seed"], as_index=False)[list(METRICS)].mean()
+    per_seed = metrics.groupby([*keys, "seed"], as_index=False)[list(METRICS_ALL)].mean()
     per_seed.to_csv(out / "per_seed_metrics.csv", index=False)
-    summary = per_seed.groupby(keys)[list(METRICS)].agg(["mean", "std"])
+    summary = per_seed.groupby(keys)[list(METRICS_ALL)].agg(["mean", "std"])
     summary.columns = [f"{m}_{s}" for m, s in summary.columns]
     summary = summary.reset_index()
-    summary["display"] = summary.method.map(NAMES)
+    summary["display"] = summary.method.map(display)
     summary.to_csv(out / "summary.csv", index=False)
     table = summary.loc[summary.policy.eq("same_mask")].pivot_table(
         index=["dataset", "display"], columns="condition", values="auc_mean").reindex(columns=list(CONDITIONS))
@@ -137,6 +149,8 @@ def main():
     parser.add_argument("--clmm-epochs", type=int, default=50)
     parser.add_argument("--clmm-patience", type=int, default=10)
     parser.add_argument("--local-scan", action="store_true")
+    parser.add_argument("--views", action=argparse.BooleanOptionalAction, default=True,
+                        help="add energy-adjusted (S2), two-sided (S3) views and the energy-only and random controls")
     cli = parser.parse_args()
     if cli.max_epochs == 0:
         cli.max_epochs = cli.patience = None
@@ -155,7 +169,7 @@ def main():
         train_batch_size=cli.batch_size, max_epochs=cli.max_epochs, patience=cli.patience,
         checkpoint="best healthy-validation epoch restored" if cli.max_epochs else "official rule",
         clmm_epochs=cli.clmm_epochs, clmm_patience=cli.clmm_patience,
-        local_scan=cli.local_scan, window=LENGTH, mask_replicates=MASK_REPLICATES, conditions=CONDITIONS,
+        local_scan=cli.local_scan, views=cli.views, window=LENGTH, mask_replicates=MASK_REPLICATES, conditions=CONDITIONS,
         calibration_alpha=ALPHA, damage_index="mean error over measured channels; zero fill after z-score",
         scoring_batch="one 1,024-sample window at a time",
         recipes={k: dict(vars(v)) for k, v in RECIPES.items()},

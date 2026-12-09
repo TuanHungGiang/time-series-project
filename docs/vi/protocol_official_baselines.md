@@ -68,3 +68,5 @@ Quy tắc, chốt trước khi đọc bất kỳ kết quả q1370 nào:
 7. **Cùng ngân sách.** CLMM-Net, TimesNet và mọi baseline dùng cùng giới hạn 50 epoch với dừng sớm, cùng batch, cùng mười seed và cùng cửa sổ hiệu chuẩn. Không chọn siêu tham số bằng cửa sổ test. Nếu thêm lưới siêu tham số sau này, chọn chỉ theo loss validation khoẻ và CLMM-Net nhận cùng lưới.
 
 Các thất bại (cách chấm phụ làm giảm ROC-AUC, đối chứng ngang CLMM-Net) được ghi vào NEGATIVE_RESULTS.md.
+
+Tình trạng triển khai Bổ sung 1 (`src/clmm_timesnet/score_views.py`, cờ `--views`, mặc định bật): đã có S2, S3, hai đối chứng năng lượng và ngẫu nhiên, pAUC 0,05 và balanced accuracy có sẵn; đã qua kiểm tra tổng hợp (điểm gốc không đổi khi có hoặc không có hook). Các view được ghi như method phụ `<tên>__s2`, `<tên>__s3`, cùng `energy_only` và `random`, trong cùng `scores.csv.gz` và bảng metric. Quy tắc 6 (Local Scan trên baseline theo kênh) chưa làm vì baseline chưa trả sai số theo kênh; vẫn chờ. Chưa huấn luyện hay chấm điểm gì bằng code này.
