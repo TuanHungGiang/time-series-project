@@ -19,7 +19,7 @@ N_SEEDS = globals().get("N_SEEDS", 10)
 DATASETS = tuple(globals().get("DATASETS", ("QUGS", "HellBridge")))
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
          20271109, 20271123, 20271207, 20271219, 20280103)
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(globals().get("__file__", "/kaggle/working/repo/experiments/x.py")).resolve().parents[1]
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
 SOURCE = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
 
