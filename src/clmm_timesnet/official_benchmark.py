@@ -125,7 +125,8 @@ def summarize(metrics, costs, out):
     summary["display"] = summary.method.map(display)
     summary.to_csv(out / "summary.csv", index=False)
     table = summary.loc[summary.policy.eq("same_mask")].pivot_table(
-        index=["dataset", "display"], columns="condition", values="auc_mean").reindex(columns=list(CONDITIONS))
+        index=["dataset", "display"], columns="condition", values="auc_mean")
+    table = table.reindex(columns=[c for c in CONDITIONS if c in table.columns])
     table.round(4).to_csv(out / "auc_table.csv")
     if not costs.empty:
         costs.to_csv(out / "cost.csv", index=False)
@@ -149,6 +150,8 @@ def main():
     parser.add_argument("--clmm-epochs", type=int, default=50)
     parser.add_argument("--clmm-patience", type=int, default=10)
     parser.add_argument("--local-scan", action="store_true")
+    parser.add_argument("--sensor-loss", action="store_true",
+                        help="also score random channel loss (10, 30, 50%%); off by default: complete input only")
     parser.add_argument("--views", action=argparse.BooleanOptionalAction, default=False,
                         help="add energy-adjusted (S2), two-sided (S3) views and the energy-only and random controls")
     cli = parser.parse_args()
@@ -169,7 +172,8 @@ def main():
         train_batch_size=cli.batch_size, max_epochs=cli.max_epochs, patience=cli.patience,
         checkpoint="best healthy-validation epoch restored" if cli.max_epochs else "official rule",
         clmm_epochs=cli.clmm_epochs, clmm_patience=cli.clmm_patience,
-        local_scan=cli.local_scan, views=cli.views, window=LENGTH, mask_replicates=MASK_REPLICATES, conditions=CONDITIONS,
+        local_scan=cli.local_scan, views=cli.views, window=LENGTH, sensor_loss=cli.sensor_loss,
+        mask_replicates=MASK_REPLICATES if cli.sensor_loss else (), conditions=CONDITIONS if cli.sensor_loss else {"clean": 0},
         calibration_alpha=ALPHA, damage_index="mean error over measured channels; zero fill after z-score",
         scoring_batch="one 1,024-sample window at a time",
         recipes={k: dict(vars(v)) for k, v in RECIPES.items()},
@@ -194,12 +198,15 @@ def main():
     if "HellBridge" in cli.datasets:
         datasets.append(load_hb(cli.hell_h5, cli.out))
     for data in datasets:
+        if not cli.sensor_loss:
+            full = data.masks
+            data.masks = lambda full=full: [case for case in full() if case[0] == "clean"]
         validate(data)
         print(f"{data.name} | input={data.raw.shape} | {data.fs} Hz", flush=True)
         print(data.manifest.groupby(["split", "label"]).size().to_string(), flush=True)
     metrics, costs = run(cli, datasets)
     table = summarize(metrics, costs, cli.out)
-    print("\nROC-AUC, same-mask threshold, mean over masks\n" + table.round(4).to_string(), flush=True)
+    print("\nROC-AUC, mean over seeds\n" + table.round(4).to_string(), flush=True)
     print(f"OFFICIAL_BASELINES_COMPLETE {cli.out}", flush=True)
 
 

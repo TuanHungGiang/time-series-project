@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- q1370 runner scores complete input only by default; random channel loss is behind `--sensor-loss` (author decision). The first Kaggle run still had the 10, 30 and 50% columns because the code scored them.
+
 - Kaggle launchers q1370 run one runner process per GPU on T4 x2 (timesnet, tranad, scatterad, pca_spe on GPU 0; clmm, moderntcn, cnn_ae_1d, ar5_msd on GPU 1), then a merge pass that reuses the finished folders. The protocol check ignores the model list so processes can share one output folder. Same seeds and code, so results do not change; only wall time. Not tested on Kaggle.
 
 - Remove energy-only, random, Relative Energy, S2 and S3 from the q1370 and q1380 protocols by author decision: `--views` now defaults to off and the Kaggle launchers no longer run Relative Energy. The code stays available behind `--views`.
