@@ -93,7 +93,7 @@ if status:
 display(pd.read_csv(OUT / "auc_table.csv"))
 summary = pd.read_csv(OUT / "summary.csv")
 display(summary.loc[summary.policy.eq("same_mask"),
-                    ["dataset", "display", "condition", "auc_mean", "recall_low_fpr_mean", "fpr_mean"]].round(4))
+                    ["dataset", "display", "condition", "auc_mean", "pauc_mean", "ba_mean", "recall_mean", "fpr_mean"]].round(4))
 losses = sorted(OUT.glob("seed_*/*/*/epoch_losses.csv"))
 if losses:
     display(pd.concat([pd.read_csv(p) for p in losses], ignore_index=True).round(6))
