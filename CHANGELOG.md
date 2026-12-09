@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove energy-only, random, Relative Energy, S2 and S3 from the q1370 and q1380 protocols by author decision: `--views` now defaults to off and the Kaggle launchers no longer run Relative Energy. The code stays available behind `--views`.
+
 - q1380 Amendment 1 (protocol only): recording-identity test, fixed controls, worst-state reporting, paired input comparison, QUGS A limit and a reading rule.
 
 - Pre-register protocol q1380 (held-out healthy session on HellBridge, complete input only, time and log-Welch input families, hypotheses H1-H2 with failures to NEGATIVE_RESULTS). Protocol only; no code or results.

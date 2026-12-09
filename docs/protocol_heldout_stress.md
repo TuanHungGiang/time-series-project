@@ -29,7 +29,7 @@ Any of these can be false. A hypothesis that fails, or a baseline that matches o
 Why: raw-time inputs rank damaged QUGS A windows below healthy ones because their scores follow input energy, and log-Welch inputs reach ROC-AUC near 1.0 on part of QUGS A in exploratory runs that used 10 of 22 states and were seen on test windows. Each QUGS A damage state is a separate recording, so a spectral detector may recognise the recording instead of the damage. The protocol therefore fixes the controls below instead of any target level of performance. Results are reported as they come out.
 
 1. **Recording-identity test (HellBridge).** Report the share of healthy windows of the held-out recording (UDS_02 test windows) flagged at the healthy threshold, for every detector and both input families. A family that flags many of them is reported as separating recordings, and its damage ROC-AUC is read with that caveat.
-2. **Fixed controls in every table:** energy-only, random, Relative Energy, and the S2 and S3 views of q1370 Amendment 1.
+2. **No extra controls or score views** (energy-only, random, Relative Energy, S2, S3 are not part of this protocol, by author decision). Raw scores only.
 3. **Worst case, not only the mean.** Per damage state (DS1-DS8; each QUGS A joint) report ROC-AUC against the healthy test windows, the lowest state value, and recall at FPR <= 5%.
 4. **Paired input comparison.** Same detector, split, seed, budget and threshold rule for Family T and Family S; only the input changes. Report the paired difference with its sample SD over ten seeds.
 5. **QUGS A limit.** One healthy recording only: no held-out session is possible, so QUGS A results are within-session and are labelled so.

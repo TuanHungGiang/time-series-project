@@ -137,3 +137,5 @@ Q1370 score views are implemented (`score_views.py`, `--views` default on, pAUC 
 Q1380 protocol (docs/protocol_heldout_stress.md, EN and VI) is pre-registered: held-out healthy session on HellBridge, complete input only (no sensor loss, by author decision), input families T and S, hypotheses H1-H2. No code or results yet. Spectral CLMM-Net is out of scope.
 
 Q1380 Amendment 1 fixes confound controls (recording-identity test, fixed controls, worst-state reporting, paired T versus S inputs) before any run. No q1380 code yet.
+
+By author decision, S2, S3, energy-only, random and Relative Energy are removed from the q1370 and q1380 protocols; `--views` is off by default and the launchers omit Relative Energy.

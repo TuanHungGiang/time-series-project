@@ -53,20 +53,11 @@ Lý do: ở q1350, điểm gốc của ModernTCN, TranAD, PCA-SPE, CNN-AE và Sc
 Quy tắc, chốt trước khi đọc bất kỳ kết quả q1370 nào:
 
 1. **Cách chấm chính.** Điểm gốc của từng detector, báo động khi vượt ngưỡng hiệu chuẩn từ dữ liệu khoẻ. Giữ nguyên và là bảng trong bài chính. Không chọn chiều điểm bằng nhãn hư hỏng.
-2. **Cách chấm phụ, tính cho mọi detector theo cùng một quy tắc, báo cáo cạnh nhau.**
-   - S2, điểm hiệu chỉnh theo năng lượng: s* = s - (a + b log E), E là bình phương trung bình của đầu vào cửa sổ trên các kênh còn đo sau khi chuẩn hoá z từng kênh bằng cửa sổ fit khoẻ, a và b fit bình phương tối thiểu chỉ trên cửa sổ hiệu chuẩn khoẻ. Chiều vẫn là "điểm cao là bất thường".
-   - S3, điểm hai phía: |s - trung vị của s trên cửa sổ hiệu chuẩn khoẻ|.
-   Không thay cách chấm chính bằng cách chấm phụ cho riêng một model.
-3. **Nguồn gốc của S2.** Một lượt S2 trên checkpoint q1350 của QUGS A đã được xem trên cửa sổ test (AUROC TranAD 0,76, ModernTCN 0,79, ScatterAD 0,35, CNN-AE 0,41, TimesNet 0,89, CLMM-Net 0,91). Đây là kết quả thăm dò. Lượt q1370 là lần đầu đánh giá S2 trên HellBridge và trên model huấn luyện lại; chỉ kết luận có lợi khi cải thiện xuất hiện trên cả hai bộ dữ liệu, ở cả recall và tỉ lệ báo động giả tại ngưỡng khoẻ chứ không chỉ ROC-AUC.
-4. **Đối chứng có trong mọi bảng.**
-   - Detector chỉ dùng năng lượng: điểm = log E của cửa sổ.
-   - Detector ngẫu nhiên: điểm ngẫu nhiên đều với seed cố định.
-   - Relative Energy (giữ nguyên).
-   - AU-PR được đọc so với mức nền theo tỉ lệ lớp (QUGS A 352/400 = 0,88; HellBridge 640/720 = 0,89).
+2. **Không có cách chấm phụ và không có đối chứng thêm.** Các cách chấm hiệu chỉnh theo năng lượng (S2) và hai phía (S3), các đối chứng energy-only và random, và hàng Relative Energy không thuộc protocol này (tác giả quyết định). Chỉ báo điểm gốc. AU-PR vẫn được đọc so với mức nền theo tỉ lệ lớp (QUGS A 352/400 = 0,88; HellBridge 640/720 = 0,89).
 5. **Chỉ số.** ROC-AUC, AU-PR, partial AUC đến FPR 0,05 (chuẩn hoá McClish), balanced accuracy, precision, recall, F1, recall tại FPR <= 5% và tỉ lệ báo động giả tại ngưỡng khoẻ, trung bình và SD mẫu qua các seed.
 6. **Local Scan chỉ là một khối của CLMM-Net.** Không áp dụng cho baseline nào (tác giả quyết định; thay ý tưởng trước đó về hàng ablation trên ModernTCN, TranAD và CNN-AE).
 7. **Cùng ngân sách.** CLMM-Net, TimesNet và mọi baseline dùng cùng giới hạn 50 epoch với dừng sớm, cùng batch, cùng mười seed và cùng cửa sổ hiệu chuẩn. Không chọn siêu tham số bằng cửa sổ test. Nếu thêm lưới siêu tham số sau này, chọn chỉ theo loss validation khoẻ và CLMM-Net nhận cùng lưới.
 
 Các thất bại (cách chấm phụ làm giảm ROC-AUC, đối chứng ngang CLMM-Net) được ghi vào NEGATIVE_RESULTS.md.
 
-Tình trạng triển khai Bổ sung 1 (`src/clmm_timesnet/score_views.py`, cờ `--views`, mặc định bật): đã có S2, S3, hai đối chứng năng lượng và ngẫu nhiên, pAUC 0,05 và balanced accuracy có sẵn; đã qua kiểm tra tổng hợp (điểm gốc không đổi khi có hoặc không có hook). Các view được ghi như method phụ `<tên>__s2`, `<tên>__s3`, cùng `energy_only` và `random`, trong cùng `scores.csv.gz` và bảng metric. Quy tắc 6 không cần code. Chưa huấn luyện hay chấm điểm gì bằng code này.
+Tình trạng triển khai (các view và đối chứng dưới đây tắt mặc định theo quyết định của tác giả; dùng `--views` để bật) (`src/clmm_timesnet/score_views.py`, cờ `--views`, mặc định bật): đã có S2, S3, hai đối chứng năng lượng và ngẫu nhiên, pAUC 0,05 và balanced accuracy có sẵn; đã qua kiểm tra tổng hợp (điểm gốc không đổi khi có hoặc không có hook). Các view được ghi như method phụ `<tên>__s2`, `<tên>__s3`, cùng `energy_only` và `random`, trong cùng `scores.csv.gz` và bảng metric. Quy tắc 6 không cần code. Chưa huấn luyện hay chấm điểm gì bằng code này.

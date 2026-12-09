@@ -51,20 +51,11 @@ Why: in q1350 the raw scores of ModernTCN, TranAD, PCA-SPE, CNN-AE and ScatterAD
 Rules, fixed before any q1370 result is read:
 
 1. **Primary view.** The raw score of each detector, flagged when above the healthy-calibration threshold. It is unchanged and is the table in the main text. No score direction is chosen from damage labels.
-2. **Secondary views, computed for every detector with the same rule, reported side by side.**
-   - S2, energy-adjusted score: s* = s - (a + b log E), E = mean squared input of the window over the measured channels after z-scoring each channel with the healthy fit windows, a and b fitted by least squares on the healthy calibration windows only. Direction stays "high is anomalous".
-   - S3, two-sided score: |s - median(s on healthy calibration windows)|.
-   A secondary view is never substituted for the primary one for a single model.
-3. **Provenance of S2.** An S2 run on the stored q1350 checkpoints for QUGS A was seen on the test windows (AUROC TranAD 0.76, ModernTCN 0.79, ScatterAD 0.35, CNN-AE 0.41, TimesNet 0.89, CLMM-Net 0.91). It is exploratory. The q1370 run is the first evaluation of S2 on HellBridge and on retrained models, and a gain is claimed only if it appears on both datasets for the recall and the false-positive rate at the healthy threshold as well as for ROC-AUC.
-4. **Controls reported in every table.**
-   - Energy-only detector: score = log E of the window.
-   - Random detector: uniform random score with a fixed seed.
-   - Relative Energy (unchanged).
-   - AU-PR is read against the prevalence baseline (QUGS A 352/400 = 0.88; HellBridge 640/720 = 0.89).
+2. **No secondary views and no extra controls.** The energy-adjusted (S2) and two-sided (S3) views, the energy-only and random controls and the Relative Energy row are not part of this protocol (decided by the author). Only the raw score is reported. AU-PR is still read against the class-prevalence baseline (QUGS A 352/400 = 0.88; HellBridge 640/720 = 0.89).
 5. **Metrics.** ROC-AUC, AU-PR, partial AUC up to FPR 0.05 (McClish standardised), balanced accuracy, precision, recall, F1, recall at FPR <= 5% and the false-positive rate at the healthy threshold, mean and sample SD over seeds.
 6. **Local Scan is a block of CLMM-Net only.** It is not applied to any baseline (decided by the author; replaces the earlier idea of an ablation row on ModernTCN, TranAD and CNN-AE).
 7. **Budget parity.** CLMM-Net, TimesNet and every baseline use the shared cap of 50 epochs with early stopping, the same batch, the same ten seeds and the same calibration windows. No hyperparameter is chosen on test windows. If a grid is added later, it is chosen on healthy validation loss only and CLMM-Net receives the same grid.
 
 Failures (a secondary view that lowers ROC-AUC, a control that matches CLMM-Net) are recorded in NEGATIVE_RESULTS.md.
 
-Implementation status of Amendment 1 (`src/clmm_timesnet/score_views.py`, `--views`, on by default): S2, S3, the energy-only and random controls, pAUC 0.05 and the existing balanced accuracy are implemented and pass a synthetic check (raw view identical with and without the hook). Views are written as extra methods named `<name>__s2` and `<name>__s3`, and the controls `energy_only` and `random`, in the same `scores.csv.gz` and metric tables. Rule 6 needs no code. Nothing has been trained or scored with this code.
+Implementation status (the views and controls below are disabled by default after the author's decision; use `--views` to enable them) (`src/clmm_timesnet/score_views.py`, `--views`, on by default): S2, S3, the energy-only and random controls, pAUC 0.05 and the existing balanced accuracy are implemented and pass a synthetic check (raw view identical with and without the hook). Views are written as extra methods named `<name>__s2` and `<name>__s3`, and the controls `energy_only` and `random`, in the same `scores.csv.gz` and metric tables. Rule 6 needs no code. Nothing has been trained or scored with this code.

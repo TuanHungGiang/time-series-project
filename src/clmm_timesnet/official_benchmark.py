@@ -149,7 +149,7 @@ def main():
     parser.add_argument("--clmm-epochs", type=int, default=50)
     parser.add_argument("--clmm-patience", type=int, default=10)
     parser.add_argument("--local-scan", action="store_true")
-    parser.add_argument("--views", action=argparse.BooleanOptionalAction, default=True,
+    parser.add_argument("--views", action=argparse.BooleanOptionalAction, default=False,
                         help="add energy-adjusted (S2), two-sided (S3) views and the energy-only and random controls")
     cli = parser.parse_args()
     if cli.max_epochs == 0:
