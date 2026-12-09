@@ -129,3 +129,5 @@ The matched three-seed baseline pilot reuses the native whitening split, 1,024-p
 The Kaggle baseline launcher logs training loss at each epoch and saves per-seed training curves. Archived notebook logs support plotting the recorded epochs only.
 
 The one-seed baseline diagnostic repeats the matched protocol and evaluates each training objective on held-out healthy reference windows after every epoch. The alarm calibration and test partitions remain separate.
+
+Q1370 Amendment 1 fixes the score-parity rules before the run: raw score primary, S2 energy-adjusted and S3 two-sided views for every detector, energy-only and random controls, extra metrics, Local Scan on baselines as an ablation, shared budget. The S2 values seen on q1350 QUGS A checkpoints are exploratory. Not committed yet; no code written.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- q1370 Amendment 1 (EN and VI protocol only, no code yet): score parity for all detectors. The raw score stays primary; energy-adjusted (S2) and two-sided (S3) views, energy-only and random controls, pAUC 0.05 and balanced accuracy are added with one shared rule, and Local Scan is an ablation row on the channel-wise baselines. The q1350 S2 numbers on QUGS A are marked exploratory.
+
 - q1370: cap every deep model at 50 epochs with early stopping (patience 10 on healthy validation loss, best epoch restored); TranAD validation uses the phase-2 error. `--max-epochs 0` keeps the official budgets.
 
 - Add protocol q1370: TimesNet, ModernTCN, TranAD, ScatterAD and CNN-AE trained with their official input length, architecture, optimiser, schedule, epochs and checkpoint rule on stride-1 sub-windows; AR(5)-MSD (Svendsen 2022); measured-channel damage indices; per-window scoring for TimesNet-1024 and CLMM-Net; a one-seed batch-60 Kaggle launcher. Only syntax checks were run; results are pending.
