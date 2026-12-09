@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 import pandas as pd
 import torch
@@ -79,6 +80,43 @@ if LOCAL_SCAN:
     command += ["--local-scan"]
 env = dict(os.environ, PYTHONPATH=str(REPO / "src"), PYTHONIOENCODING="utf-8",
            OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2")
+# Two T4 GPUs: one runner process per GPU, each with its own model subset, sharing OUT.
+# Results are identical to a single process (same seeds, same code); only the wall time changes.
+# A final pass over all models only reuses the finished folders and writes the merged tables.
+GPU_GROUPS = [m for m in (
+    [x for x in ("timesnet", "tranad", "scatterad", "pca_spe") if x in MODELS],
+    [x for x in ("clmm", "moderntcn", "cnn_ae_1d", "ar5_msd") if x in MODELS],
+) if m]
+n_gpu = min(torch.cuda.device_count(), len(GPU_GROUPS))
+if n_gpu < 2:
+    GPU_GROUPS = [list(MODELS)]
+
+
+def runner(models, gpu, log_path):
+    cmd = list(command)
+    cmd[cmd.index("--models") + 1: cmd.index("--models") + 1 + len(MODELS)] = models
+    return subprocess.Popen(cmd, cwd=WORK, env=dict(env, CUDA_VISIBLE_DEVICES=str(gpu)),
+                            stdout=log_path.open("a", encoding="utf-8", buffering=1), stderr=subprocess.STDOUT)
+
+
+if len(GPU_GROUPS) > 1:
+    print(f"Running {len(GPU_GROUPS)} processes on {n_gpu} GPUs: {GPU_GROUPS}", flush=True)
+    procs = [runner(GPU_GROUPS[0], 0, OUT / "run_gpu0.log")]
+    # Start the next process only after the first has prepared the shared dataset files (they write into OUT).
+    for _ in range(180):
+        if "RUN " in (OUT / "run_gpu0.log").read_text(encoding="utf-8", errors="replace") or procs[0].poll() is not None:
+            break
+        time.sleep(5)
+    procs += [runner(models, i, OUT / f"run_gpu{i}.log") for i, models in enumerate(GPU_GROUPS) if i]
+    while any(p.poll() is None for p in procs):
+        time.sleep(30)
+        for i in range(len(procs)):
+            tail = (OUT / f"run_gpu{i}.log").read_text(encoding="utf-8", errors="replace").splitlines()[-1:]
+            print(f"[gpu{i}] {tail[0] if tail else ''}", flush=True)
+    if any(p.returncode for p in procs):
+        raise RuntimeError(f"A runner failed: {[p.returncode for p in procs]}. See {OUT}/run_gpu*.log")
+    print("Merging results (reuses the finished folders)", flush=True)
+
 with (OUT / "run.log").open("a", encoding="utf-8", buffering=1) as log:
     with subprocess.Popen(command, cwd=WORK, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           encoding="utf-8", errors="replace") as process:

@@ -179,8 +179,14 @@ def main():
     )
     rendered = json.dumps(protocol, indent=2, default=str)
     path = cli.out / "protocol.json"
-    if path.exists() and path.read_text(encoding="utf-8") != rendered:
-        raise ValueError(f"{cli.out} holds a different protocol; choose another output folder")
+    if path.exists():
+        # Processes that share one output folder (one per GPU) may run different model subsets.
+        old = json.loads(path.read_text(encoding="utf-8"))
+        new = json.loads(rendered)
+        if {k: v for k, v in old.items() if k != "models"} != {k: v for k, v in new.items() if k != "models"}:
+            raise ValueError(f"{cli.out} holds a different protocol; choose another output folder")
+        new["models"] = sorted(set(old["models"]) | set(new["models"]))
+        rendered = json.dumps(new, indent=2, default=str)
     path.write_text(rendered, encoding="utf-8")
     datasets = []
     if "QUGS" in cli.datasets:

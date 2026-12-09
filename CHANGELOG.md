@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Kaggle launchers q1370 run one runner process per GPU on T4 x2 (timesnet, tranad, scatterad, pca_spe on GPU 0; clmm, moderntcn, cnn_ae_1d, ar5_msd on GPU 1), then a merge pass that reuses the finished folders. The protocol check ignores the model list so processes can share one output folder. Same seeds and code, so results do not change; only wall time. Not tested on Kaggle.
+
 - Remove energy-only, random, Relative Energy, S2 and S3 from the q1370 and q1380 protocols by author decision: `--views` now defaults to off and the Kaggle launchers no longer run Relative Energy. The code stays available behind `--views`.
 
 - q1380 Amendment 1 (protocol only): recording-identity test, fixed controls, worst-state reporting, paired input comparison, QUGS A limit and a reading rule.
