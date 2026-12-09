@@ -60,7 +60,8 @@ def build(model, data, seed, cli, folder):
                        adapter_epochs=cli.clmm_epochs, checkpoint_log=LossRows(folder / "checkpoints.csv"))
     log = LossRows(folder / "epoch_losses.csv")
     if model in DEEP:
-        return OfficialDeepBaseline(model, fit, ref, seed, device, cli.batch_size, log=log, dataset=data.name)
+        return OfficialDeepBaseline(model, fit, ref, seed, device, cli.batch_size, log=log, dataset=data.name,
+                                    max_epochs=cli.max_epochs, patience=cli.patience)
     return FACTORIES[model](fit, ref, seed, device, cli.batch_size, log=log, dataset=data.name)
 
 
@@ -85,7 +86,9 @@ def run(cli, datasets):
                 frame = evaluate(block, data, seed, folder)
                 cost = dict(dataset=data.name, model=model, seed=seed, fit_seconds=fitted,
                             total_seconds=time.perf_counter() - started,
-                            parameters=getattr(block, "parameters", np.nan))
+                            parameters=getattr(block, "parameters", np.nan),
+                            best_epoch=getattr(block, "best_epoch", np.nan),
+                            epochs_run=getattr(block, "epochs_run", np.nan))
                 pd.DataFrame([cost]).to_csv(folder / "cost.csv", index=False)
                 frame.to_csv(done.with_suffix(".tmp"), index=False)
                 done.with_suffix(".tmp").replace(done)
@@ -127,10 +130,18 @@ def main():
     parser.add_argument("--seeds", nargs="+", type=int, default=[SEEDS[0]])
     parser.add_argument("--batch-size", type=int, default=60)
     parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
+    parser.add_argument("--max-epochs", type=int, default=50,
+                        help="shared epoch cap for the deep baselines; 0 keeps each official epoch budget")
+    parser.add_argument("--patience", type=int, default=10,
+                        help="epochs without a lower healthy-validation loss before stopping")
     parser.add_argument("--clmm-epochs", type=int, default=50)
     parser.add_argument("--clmm-patience", type=int, default=10)
     parser.add_argument("--local-scan", action="store_true")
     cli = parser.parse_args()
+    if cli.max_epochs == 0:
+        cli.max_epochs = cli.patience = None
+    elif cli.max_epochs < 0 or cli.patience < 1:
+        parser.error("Use a positive epoch cap (or 0) and a positive patience")
     if cli.batch_size < 1 or len(set(cli.seeds)) != len(cli.seeds):
         parser.error("Use a positive batch size and distinct seeds")
     if "QUGS" in cli.datasets and cli.qugs_a is None or "HellBridge" in cli.datasets and cli.hell_h5 is None:
@@ -141,7 +152,9 @@ def main():
     cli.out.mkdir(parents=True, exist_ok=True)
     protocol = dict(
         protocol=PROTOCOL, seeds=cli.seeds, models=cli.models, datasets=cli.datasets,
-        train_batch_size=cli.batch_size, clmm_epochs=cli.clmm_epochs, clmm_patience=cli.clmm_patience,
+        train_batch_size=cli.batch_size, max_epochs=cli.max_epochs, patience=cli.patience,
+        checkpoint="best healthy-validation epoch restored" if cli.max_epochs else "official rule",
+        clmm_epochs=cli.clmm_epochs, clmm_patience=cli.clmm_patience,
         local_scan=cli.local_scan, window=LENGTH, mask_replicates=MASK_REPLICATES, conditions=CONDITIONS,
         calibration_alpha=ALPHA, damage_index="mean error over measured channels; zero fill after z-score",
         scoring_batch="one 1,024-sample window at a time",

@@ -22,7 +22,8 @@ SEED = 20270905             # first seed of the 10-seed list
 DATASETS = ("QUGS", "HellBridge")
 MODELS = ("timesnet", "moderntcn", "tranad", "scatterad", "cnn_ae_1d",
           "pca_spe", "ar5_msd", "relative_energy", "clmm")
-CLMM_EPOCHS, CLMM_PATIENCE = 50, 10
+MAX_EPOCHS, PATIENCE = 50, 10   # every deep model: at most 50 epochs, early stop, best epoch restored
+CLMM_EPOCHS, CLMM_PATIENCE = MAX_EPOCHS, PATIENCE
 LOCAL_SCAN = True
 BRANCH = "codex/official-baselines"
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
@@ -57,7 +58,7 @@ if subprocess.run(pyg_import, capture_output=True).returncode:
                     "torch-geometric==2.7.0"], check=True)
     subprocess.run(pyg_import, check=True)
 
-OUT = WORK / f"official_baselines_seed{SEED}_b{TRAIN_BATCH}"
+OUT = WORK / f"official_baselines_seed{SEED}_b{TRAIN_BATCH}_e{MAX_EPOCHS}_p{PATIENCE}"
 OUT.mkdir(parents=True, exist_ok=True)
 environment = dict(git_commit=commit, branch=BRANCH, python=sys.version, torch=str(torch.__version__),
                    torch_cuda=torch.version.cuda, gpu=torch.cuda.get_device_name(0))
@@ -67,6 +68,7 @@ print(f"Git {commit[:12]} | {environment['gpu']} | {DATASETS} | seed {SEED} | ba
 
 command = [sys.executable, "-u", "-m", "clmm_timesnet.official_benchmark",
            "--out", str(OUT), "--seeds", str(SEED), "--batch-size", str(TRAIN_BATCH),
+           "--max-epochs", str(MAX_EPOCHS), "--patience", str(PATIENCE),
            "--datasets", *DATASETS, "--models", *MODELS,
            "--clmm-epochs", str(CLMM_EPOCHS), "--clmm-patience", str(CLMM_PATIENCE)]
 if "QUGS" in DATASETS:

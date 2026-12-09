@@ -21,6 +21,7 @@ The q1350 runner trained every network on whole 1,024-sample windows at batch 48
 
 ## Changes that apply to every model
 
+- Shared epoch budget (launcher default): every deep model runs at most 50 epochs and stops after 10 epochs without a lower healthy-validation loss; the best epoch is restored. This replaces the official epoch counts and last-epoch rules in the table. TranAD's validation loss is the phase-2 error, the quantity that is scored, so epochs are compared on one objective. `--max-epochs 0` restores the official budgets.
 - The training batch is the same for all models (60 in the launcher; the official scripts use 128).
 - Training uses every stride-1 sub-window of the healthy fit windows. The healthy reference windows play the role of the official validation split.
 - A 1,024-sample window is scored by tiling it with non-overlapping sub-windows, with the last tile aligned to the window end. Per-step scores are averaged where tiles overlap, then over time.
@@ -37,7 +38,7 @@ The q1350 runner trained every network on whole 1,024-sample windows at batch 48
 
 ## CLMM-Net
 
-CLMM-Net and its TimesNet-1024 backbone are unchanged. They use `--clmm-epochs` (default 50) with patience 10 at the shared batch. A training batch of 60 is larger than both fit sets, so the backbone takes one (QUGS) or one to two (HellBridge) steps per epoch. This should be reported with the results.
+CLMM-Net and its TimesNet-1024 backbone are unchanged. The launcher gives them the same cap (50 epochs, patience 10) at the shared batch. A training batch of 60 is larger than both fit sets, so the backbone takes one (QUGS) or one to two (HellBridge) steps per epoch. This should be reported with the results.
 
 ## Status
 

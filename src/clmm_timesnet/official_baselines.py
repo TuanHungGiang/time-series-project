@@ -129,8 +129,14 @@ def type1_lr(base, epoch):
 class OfficialDeepBaseline:
     """Train once on healthy fit windows, then score any channel subset."""
 
-    def __init__(self, name, fit, ref, seed, device, batch_size, log=None, dataset=""):
+    def __init__(self, name, fit, ref, seed, device, batch_size, log=None, dataset="",
+                 max_epochs=None, patience=None):
         self.name = name
+        # Shared budget: every model may run up to ``max_epochs`` and stops after
+        # ``patience`` epochs without a lower healthy-validation loss; the best
+        # epoch is restored. ``None`` keeps the official epochs and checkpoint rule.
+        self.max_epochs = max_epochs
+        self.patience = patience
         self.recipe = RECIPES[name]
         self.columns = (name,)
         self.device = device
@@ -240,8 +246,13 @@ class OfficialDeepBaseline:
         else:
             samples = SubWindows(xfit, r.length)
             order_size = len(samples)
+        shared = self.max_epochs is not None
+        epochs = self.max_epochs if shared else r.epochs
+        patience = self.patience if shared else r.patience
+        keep_best = shared or r.selection == "best_val"
+        self.best_epoch = self.epochs_run = 0
         best, best_state, wait = math.inf, None, 0
-        for epoch in range(1, r.epochs + 1):
+        for epoch in range(1, epochs + 1):
             self.model.train()
             started = time.perf_counter()
             order = np.arange(order_size) if self.name == "tranad" else rng.permutation(order_size)
@@ -264,17 +275,19 @@ class OfficialDeepBaseline:
             self.log.append(dict(dataset=self.dataset, model=self.name, epoch=epoch, steps=len(losses),
                                  train_loss=float(np.mean(losses)), val_loss=val,
                                  lr=optimizer.param_groups[0]["lr"], seconds=time.perf_counter() - started))
-            print(f"  {self.name} epoch {epoch}/{r.epochs} steps={len(losses)} "
+            print(f"  {self.name} epoch {epoch}/{epochs} steps={len(losses)} "
                   f"train={np.mean(losses):.6f} val={val:.6f}", flush=True)
             if not np.isfinite(val):
                 raise ValueError(f"Nonfinite validation loss for {self.name}")
             if val < best:
                 best, wait = val, 0
-                if r.selection == "best_val":
+                self.best_epoch = epoch
+                if keep_best:
                     best_state = {k: v.detach().clone() for k, v in self.model.state_dict().items()}
             else:
                 wait += 1
-            if r.patience is not None and wait >= r.patience:
+            self.epochs_run = epoch
+            if patience is not None and wait >= patience:
                 print(f"  {self.name} early stop at epoch {epoch}", flush=True)
                 break
             if r.schedule == "type1":
@@ -282,6 +295,7 @@ class OfficialDeepBaseline:
                     group["lr"] = type1_lr(r.lr, epoch)
         if best_state is not None:
             self.model.load_state_dict(best_state)
+        print(f"  {self.name} best epoch {self.best_epoch}, ran {self.epochs_run}/{epochs}", flush=True)
         self.model.eval()
 
     @torch.no_grad()
@@ -292,7 +306,8 @@ class OfficialDeepBaseline:
         if self.name == "tranad":
             for w in xref:
                 window = self.tranad_windows(w.T)
-                total += self.tranad_loss(window, epoch).item() * window.shape[1]
+                # Phase-2 error only (the anomaly score), so every epoch is judged on the same objective.
+                total += self.tranad_loss(window, math.inf).item() * window.shape[1]
                 count += window.shape[1]
             return total / count
         tiles = SubWindows(xref, r.length, stride=r.length)

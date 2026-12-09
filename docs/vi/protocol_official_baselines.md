@@ -24,6 +24,7 @@ Runner q1350 train mọi mạng trên nguyên cửa sổ 1.024 mẫu với batch
 
 ## Quy tắc chung cho mọi model
 
+- **Ngân sách epoch chung** (mặc định của launcher): mọi model học sâu chạy tối đa 50 epoch, dừng nếu 10 epoch liền loss validation trên dữ liệu healthy không giảm, và lấy lại epoch tốt nhất. Quy tắc này thay cho số epoch và cách chọn epoch cuối của code gốc trong bảng. Loss validation của TranAD chỉ tính lỗi pha 2 (chính là điểm dùng để chấm), để các epoch được so trên cùng một mục tiêu. Đặt `--max-epochs 0` để quay về số epoch gốc.
 - Batch train giống nhau cho mọi model (launcher đặt 60; script gốc dùng 128).
 - Train trên mọi cửa sổ con stride 1 của các cửa sổ healthy dùng để fit. Tập reference đóng vai trò tập validation của code gốc.
 - Chấm điểm mỗi cửa sổ 1.024 mẫu bằng cách chia thành các cửa sổ con không chồng nhau; cửa sổ con cuối được căn theo cuối cửa sổ.
@@ -39,7 +40,7 @@ Runner q1350 train mọi mạng trên nguyên cửa sổ 1.024 mẫu với batch
 
 ## CLMM-Net
 
-Giữ nguyên CLMM-Net. Vì batch 60 lớn hơn số cửa sổ fit, backbone chỉ có 1–2 bước tối ưu mỗi epoch. Cần ghi rõ điều này khi báo cáo kết quả.
+Giữ nguyên CLMM-Net; launcher cho CLMM cùng giới hạn 50 epoch, patience 10. Vì batch 60 lớn hơn số cửa sổ fit, backbone chỉ có 1–2 bước tối ưu mỗi epoch. Cần ghi rõ điều này khi báo cáo kết quả.
 
 ## Trạng thái
 
