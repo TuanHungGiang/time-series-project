@@ -134,4 +134,4 @@ Q1370 Amendment 1 fixes the score-parity rules before the run: raw score primary
 
 Q1370 score views are implemented (`score_views.py`, `--views` default on, pAUC added to the metrics). Verified on synthetic data only. Local Scan is applied to CLMM-Net only, by decision. Pending: the Kaggle run, and checking S2 on HellBridge.
 
-Q1380 protocol (docs/protocol_heldout_stress.md, EN and VI) is pre-registered: held-out healthy session on HellBridge, sensor-loss stress, input families T and S, hypotheses H1-H3. No code or results yet. Spectral CLMM-Net is out of scope.
+Q1380 protocol (docs/protocol_heldout_stress.md, EN and VI) is pre-registered: held-out healthy session on HellBridge, complete input only (no sensor loss, by author decision), input families T and S, hypotheses H1-H2. No code or results yet. Spectral CLMM-Net is out of scope.
