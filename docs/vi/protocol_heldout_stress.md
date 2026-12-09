@@ -24,3 +24,14 @@ Với đầu vào đủ kênh và khi phiên huấn luyện cũng cấp cửa s�
 - H2: các detector ở họ S giữ ROC-AUC cao hơn cùng detector ở họ T khi giữ phiên khoẻ ra ngoài.
 
 Giả thuyết nào cũng có thể sai. Giả thuyết thất bại, hoặc baseline ngang hay hơn CLMM-Net, đều được báo cáo đúng như vậy và ghi vào NEGATIVE_RESULTS.md (EN và VI). Bài không bỏ một thiết lập sau khi thấy kết quả của nó.
+
+## Bổ sung 1: kiểm soát nhiễu và báo trường hợp xấu nhất (viết trước mọi lượt chạy q1380)
+
+Lý do: đầu vào thời gian thô xếp cửa sổ hư hỏng của QUGS A thấp hơn cửa sổ khoẻ vì điểm bám năng lượng đầu vào, còn đầu vào log-Welch đạt ROC-AUC gần 1,0 trên một phần QUGS A trong các lượt thăm dò dùng 10 trong 22 trạng thái và đã xem trên cửa sổ test. Mỗi trạng thái hư hỏng của QUGS A là một bản ghi riêng, nên detector phổ có thể nhận ra bản ghi chứ không phải hư hỏng. Vì vậy protocol cố định các kiểm soát dưới đây thay vì đặt mục tiêu mức kết quả. Kết quả được báo đúng như thu được.
+
+1. **Phép thử nhận diện bản ghi (HellBridge).** Báo tỉ lệ cửa sổ khoẻ của bản ghi giữ ra ngoài (cửa sổ test UDS_02) bị báo động tại ngưỡng khoẻ, cho mọi detector và cả hai họ đầu vào. Họ nào báo động nhiều cửa sổ này được ghi là đang tách bản ghi, và ROC-AUC hư hỏng của nó được đọc kèm lưu ý đó.
+2. **Đối chứng cố định trong mọi bảng:** energy-only, random, Relative Energy, và các view S2, S3 của Bổ sung 1 q1370.
+3. **Trường hợp xấu nhất, không chỉ trung bình.** Theo từng trạng thái hư hỏng (DS1-DS8; từng khớp của QUGS A) báo ROC-AUC so với cửa sổ khoẻ test, giá trị thấp nhất giữa các trạng thái, và recall tại FPR <= 5%.
+4. **So sánh đầu vào ghép cặp.** Cùng detector, split, seed, ngân sách và quy tắc ngưỡng cho họ T và họ S; chỉ đổi đầu vào. Báo hiệu ghép cặp kèm SD mẫu qua mười seed.
+5. **Giới hạn của QUGS A.** Chỉ một bản ghi khoẻ: không thể giữ phiên ra ngoài, nên kết quả QUGS A là trong cùng phiên và được ghi nhãn như vậy.
+6. **Quy tắc đọc.** Nếu họ S vẫn gần 1,0 sau các kiểm soát này, bài nêu rằng bài toán dễ với đặc trưng phổ và định vị CLMM-Net ở các trạng thái khó nhất và độ ổn định ngưỡng. Không bỏ thiết lập nào sau khi thấy kết quả của nó.

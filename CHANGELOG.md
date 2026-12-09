@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- q1380 Amendment 1 (protocol only): recording-identity test, fixed controls, worst-state reporting, paired input comparison, QUGS A limit and a reading rule.
+
 - Pre-register protocol q1380 (held-out healthy session on HellBridge, complete input only, time and log-Welch input families, hypotheses H1-H2 with failures to NEGATIVE_RESULTS). Protocol only; no code or results.
 
 - q1370 score views: `score_views.py` and `--views` add energy-adjusted (S2) and two-sided (S3) scores for every detector, energy-only and random controls, and pAUC 0.05 (energy E uses z-scored channels, scaled on the healthy fit windows; `evaluate` gets an optional `extend` hook; raw scores unchanged). Synthetic check only; Local Scan stays a CLMM-Net block only (not applied to baselines).

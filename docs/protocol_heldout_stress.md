@@ -23,3 +23,14 @@ On complete input and with the training session also supplying calibration and t
 - H2: detectors on Family S inputs keep a higher ROC-AUC than the same detectors on Family T inputs under the held-out session.
 
 Any of these can be false. A hypothesis that fails, or a baseline that matches or beats CLMM-Net, is reported as it is and written to NEGATIVE_RESULTS.md (EN and VI). The paper does not remove a setting after seeing its outcome.
+
+## Amendment 1: confound controls and worst-case reporting (written before any q1380 run)
+
+Why: raw-time inputs rank damaged QUGS A windows below healthy ones because their scores follow input energy, and log-Welch inputs reach ROC-AUC near 1.0 on part of QUGS A in exploratory runs that used 10 of 22 states and were seen on test windows. Each QUGS A damage state is a separate recording, so a spectral detector may recognise the recording instead of the damage. The protocol therefore fixes the controls below instead of any target level of performance. Results are reported as they come out.
+
+1. **Recording-identity test (HellBridge).** Report the share of healthy windows of the held-out recording (UDS_02 test windows) flagged at the healthy threshold, for every detector and both input families. A family that flags many of them is reported as separating recordings, and its damage ROC-AUC is read with that caveat.
+2. **Fixed controls in every table:** energy-only, random, Relative Energy, and the S2 and S3 views of q1370 Amendment 1.
+3. **Worst case, not only the mean.** Per damage state (DS1-DS8; each QUGS A joint) report ROC-AUC against the healthy test windows, the lowest state value, and recall at FPR <= 5%.
+4. **Paired input comparison.** Same detector, split, seed, budget and threshold rule for Family T and Family S; only the input changes. Report the paired difference with its sample SD over ten seeds.
+5. **QUGS A limit.** One healthy recording only: no held-out session is possible, so QUGS A results are within-session and are labelled so.
+6. **Reading rule.** If Family S stays near 1.0 after these controls, the paper states that the task is easy with spectral features and positions CLMM-Net on the hardest states and on threshold stability. No setting is dropped after its result is seen.
