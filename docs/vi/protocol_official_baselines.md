@@ -40,7 +40,7 @@ Runner q1350 train mọi mạng trên nguyên cửa sổ 1.024 mẫu với batch
 
 ## CLMM-Net
 
-Giữ nguyên CLMM-Net; launcher cho CLMM cùng giới hạn 50 epoch, patience 10. Vì batch 60 lớn hơn số cửa sổ fit, backbone chỉ có 1–2 bước tối ưu mỗi epoch. Cần ghi rõ điều này khi báo cáo kết quả.
+Giữ nguyên CLMM-Net; launcher cho CLMM cùng giới hạn 50 epoch, patience 10. Vì batch 60 lớn hơn số cửa sổ fit, backbone chỉ có 1 bước tối ưu mỗi epoch trên cả hai bộ dữ liệu. Cần ghi rõ điều này khi báo cáo kết quả.
 
 ## Trạng thái
 

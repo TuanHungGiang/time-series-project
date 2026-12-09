@@ -38,7 +38,7 @@ The q1350 runner trained every network on whole 1,024-sample windows at batch 48
 
 ## CLMM-Net
 
-CLMM-Net and its TimesNet-1024 backbone are unchanged. The launcher gives them the same cap (50 epochs, patience 10) at the shared batch. A training batch of 60 is larger than both fit sets, so the backbone takes one (QUGS) or one to two (HellBridge) steps per epoch. This should be reported with the results.
+CLMM-Net and its TimesNet-1024 backbone are unchanged. The launcher gives them the same cap (50 epochs, patience 10) at the shared batch. A training batch of 60 is larger than both fit sets, so the backbone takes one optimiser step per epoch on both datasets. This should be reported with the results.
 
 ## Status
 
