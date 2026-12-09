@@ -4,7 +4,8 @@ Every detector keeps its raw score as the primary view. For each raw column the
 hook adds, with one rule for all detectors:
 
 * ``<name>__s2``: energy-adjusted score s - (a + b log E). E is the mean squared
-  input of the window over the measured channels. a and b are least-squares
+  input of the window over the measured channels, after z-scoring each channel with
+  the mean and standard deviation of the healthy fit windows. a and b are least-squares
   coefficients fitted on the healthy calibration windows of the same mask only.
 * ``<name>__s3``: two-sided score |s - median(s on healthy calibration windows)|.
 
@@ -19,9 +20,17 @@ CONTROLS = ("energy_only", "random")
 SUFFIXES = ("__s2", "__s3")
 
 
-def log_energy(raw, kept):
-    """Log of the mean squared input over the measured channels of each window."""
-    return np.log(np.mean(np.asarray(raw, np.float64)[:, kept] ** 2, axis=(1, 2)) + 1e-8)
+def channel_scaler(fit):
+    """Per-channel mean and standard deviation of the healthy fit windows, shape (1, C, 1)."""
+    fit = np.asarray(fit, np.float64)
+    return fit.mean(axis=(0, 2), keepdims=True), np.maximum(fit.std(axis=(0, 2), keepdims=True), 1e-12)
+
+
+def log_energy(raw, kept, scaler):
+    """Log of the mean squared z-scored input over the measured channels of each window."""
+    mean, std = scaler
+    z = (np.asarray(raw, np.float64)[:, kept] - mean[:, kept]) / std[:, kept]
+    return np.log(np.mean(z ** 2, axis=(1, 2)) + 1e-8)
 
 
 def energy_fit(calibration_scores, calibration_energy):
@@ -39,11 +48,13 @@ def two_sided(scores, center):
     return np.abs(np.asarray(scores, np.float64) - center)
 
 
-def make_extender(raw_val, raw_test, seed, controls):
+def make_extender(raw_fit, raw_val, raw_test, seed, controls):
     """Build the ``extend`` hook used by ``qugs_hellbridge_benchmark.evaluate``."""
 
+    scaler = channel_scaler(raw_fit)
+
     def extend(columns, cal, scores, kept, condition, replicate):
-        e_cal, e_test = log_energy(raw_val, kept), log_energy(raw_test, kept)
+        e_cal, e_test = log_energy(raw_val, kept, scaler), log_energy(raw_test, kept, scaler)
         names, cal_cols, test_cols = list(columns), [cal], [scores]
         for i, name in enumerate(columns):
             a, b = energy_fit(cal[:, i], e_cal)

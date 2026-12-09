@@ -54,7 +54,7 @@ Quy tắc, chốt trước khi đọc bất kỳ kết quả q1370 nào:
 
 1. **Cách chấm chính.** Điểm gốc của từng detector, báo động khi vượt ngưỡng hiệu chuẩn từ dữ liệu khoẻ. Giữ nguyên và là bảng trong bài chính. Không chọn chiều điểm bằng nhãn hư hỏng.
 2. **Cách chấm phụ, tính cho mọi detector theo cùng một quy tắc, báo cáo cạnh nhau.**
-   - S2, điểm hiệu chỉnh theo năng lượng: s* = s - (a + b log E), E là bình phương trung bình của đầu vào cửa sổ, a và b fit bình phương tối thiểu chỉ trên cửa sổ hiệu chuẩn khoẻ. Chiều vẫn là "điểm cao là bất thường".
+   - S2, điểm hiệu chỉnh theo năng lượng: s* = s - (a + b log E), E là bình phương trung bình của đầu vào cửa sổ trên các kênh còn đo sau khi chuẩn hoá z từng kênh bằng cửa sổ fit khoẻ, a và b fit bình phương tối thiểu chỉ trên cửa sổ hiệu chuẩn khoẻ. Chiều vẫn là "điểm cao là bất thường".
    - S3, điểm hai phía: |s - trung vị của s trên cửa sổ hiệu chuẩn khoẻ|.
    Không thay cách chấm chính bằng cách chấm phụ cho riêng một model.
 3. **Nguồn gốc của S2.** Một lượt S2 trên checkpoint q1350 của QUGS A đã được xem trên cửa sổ test (AUROC TranAD 0,76, ModernTCN 0,79, ScatterAD 0,35, CNN-AE 0,41, TimesNet 0,89, CLMM-Net 0,91). Đây là kết quả thăm dò. Lượt q1370 là lần đầu đánh giá S2 trên HellBridge và trên model huấn luyện lại; chỉ kết luận có lợi khi cải thiện xuất hiện trên cả hai bộ dữ liệu, ở cả recall và tỉ lệ báo động giả tại ngưỡng khoẻ chứ không chỉ ROC-AUC.

@@ -87,7 +87,7 @@ def run(cli, datasets):
                 fitted = time.perf_counter() - started
                 extend = None
                 if cli.views:
-                    extend = make_extender(data.raw[data.part("val")], data.raw[data.part("test")], seed,
+                    extend = make_extender(data.raw[data.part("fit")], data.raw[data.part("val")], data.raw[data.part("test")], seed,
                                            controls=model == "relative_energy")
                 frame = evaluate(block, data, seed, folder, extend=extend)
                 cost = dict(dataset=data.name, model=model, seed=seed, fit_seconds=fitted,

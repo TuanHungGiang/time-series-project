@@ -52,7 +52,7 @@ Rules, fixed before any q1370 result is read:
 
 1. **Primary view.** The raw score of each detector, flagged when above the healthy-calibration threshold. It is unchanged and is the table in the main text. No score direction is chosen from damage labels.
 2. **Secondary views, computed for every detector with the same rule, reported side by side.**
-   - S2, energy-adjusted score: s* = s - (a + b log E), E = mean squared input of the window, a and b fitted by least squares on the healthy calibration windows only. Direction stays "high is anomalous".
+   - S2, energy-adjusted score: s* = s - (a + b log E), E = mean squared input of the window over the measured channels after z-scoring each channel with the healthy fit windows, a and b fitted by least squares on the healthy calibration windows only. Direction stays "high is anomalous".
    - S3, two-sided score: |s - median(s on healthy calibration windows)|.
    A secondary view is never substituted for the primary one for a single model.
 3. **Provenance of S2.** An S2 run on the stored q1350 checkpoints for QUGS A was seen on the test windows (AUROC TranAD 0.76, ModernTCN 0.79, ScatterAD 0.35, CNN-AE 0.41, TimesNet 0.89, CLMM-Net 0.91). It is exploratory. The q1370 run is the first evaluation of S2 on HellBridge and on retrained models, and a gain is claimed only if it appears on both datasets for the recall and the false-positive rate at the healthy threshold as well as for ROC-AUC.
