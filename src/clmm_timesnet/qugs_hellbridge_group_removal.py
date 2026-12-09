@@ -19,7 +19,8 @@ import pandas as pd
 import torch
 
 from .qugs_hellbridge_benchmark import ALPHA, LENGTH, METRICS, SEEDS, load_hb, load_qugs, plt, save_figure, validate
-from .qugs_hellbridge_observed_sensors import StudyDataset, method_columns, run_job
+from . import qugs_hellbridge_observed_sensors as observed
+from .qugs_hellbridge_observed_sensors import StudyDataset, StudyTimesNet, method_columns, run_job
 from .qugs_hellbridge_sensor_baselines import DETERMINISTIC, PROPOSED, SOURCE, TRAINERS
 from .qugs_hellbridge_single_sensor import BASELINE, CASES, add_clean_drop, summarize
 
@@ -140,6 +141,38 @@ def group_plan(dataset, channels, config, unique=None):
     if masks.duplicated(CASES).any():
         raise ValueError("Duplicate mask identifiers")
     return plan, masks
+
+
+class GroupTimesNet(StudyTimesNet):
+    """Local Scan head with a healthy-only gain centre fitted for every distinct group mask.
+
+    The q1350 head stored centres only for the 10/30/50% loss counts. Group masks have other sizes, and masks
+    of equal size remove different channels, so each mask gets its own centre from healthy reference windows.
+    """
+
+    @torch.no_grad()
+    def scores(self, data, kept):
+        missing = int((~kept).sum())
+        if missing < 2:
+            return super().scores(data, kept)
+        audit = self.block.audit
+        key = kept.tobytes()
+        cache = self.__dict__.setdefault("group_centers", {})
+        if key not in cache:
+            mask = torch.as_tensor(kept, device=audit.detector.device)
+            gains = np.concatenate([audit.batch_signals(chunk, mask)[2]
+                                    for chunk in audit.healthy.split(audit.detector.batch_size)])
+            cache[key] = np.median(gains, axis=0)
+        previous = audit.centers.get(missing)
+        audit.centers[missing] = np.zeros(len(kept))
+        audit.centers[missing][kept] = cache[key]
+        try:
+            return self.block.scores(data, kept)[:, self.indices]
+        finally:
+            if previous is None:
+                del audit.centers[missing]
+            else:
+                audit.centers[missing] = previous
 
 
 # ---------------------------------------------------------------- diagnostics
@@ -459,6 +492,7 @@ def main():
         raise ValueError(f"Group file is for {config['protocol']}, not {PROTOCOL}")
     cli.device, cli.epochs, cli.patience, cli.batch_size = "cuda", 50, 10, 48
     cli.clmm, cli.local_scan = True, True
+    observed.StudyTimesNet = GroupTimesNet
     torch.set_num_threads(2)
     sys.path.insert(0, str(cli.baseline_dir.resolve()))
     source = importlib.import_module("run_hellbridge_source_baselines")

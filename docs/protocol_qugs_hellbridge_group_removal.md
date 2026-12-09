@@ -89,3 +89,7 @@ Trong q1350, AUC của CLMM Local Scan tăng khi mất ít sensor. Với mỗi m
 - **Loại bỏ lũy tiến lồng nhau.** Bỏ nguyên nhóm lần lượt tới 50% kênh theo thứ tự định trước: `span_forward`, `redundant_first` (phương sai có điều kiện tăng dần, chỉ dữ liệu khoẻ) và 20 hoán vị ngẫu nhiên. AUC tuyệt đối, recall tại FPR<=5% và FPR (cả nhóm ngẫu nhiên) nằm trong `absolute_metrics_by_mask_family.csv`. Không chọn thứ tự theo kết quả test.
 - Giữ Relative Energy. Mô hình huấn luyện lại theo seed q1350 trên Kaggle; nạp trọng số q1350 chỉ là tuỳ chọn, chưa dùng cho kết quả báo cáo.
 - Mất cảm biến là kịch bản căng thẳng mô phỏng do tác giả thêm vào, không phải lỗi của bộ dữ liệu.
+
+## Amendment 4 / Bổ sung 4
+
+Local Scan's gain centre is fitted per distinct group mask from healthy reference windows only (the q1350 head stored centres only for 10/30/50% loss counts; group masks have other sizes). / Tâm gain của Local Scan được ước lượng riêng cho từng mặt nạ nhóm, chỉ từ cửa sổ khoẻ (q1350 chỉ lưu tâm cho số kênh mất 10/30/50%).
