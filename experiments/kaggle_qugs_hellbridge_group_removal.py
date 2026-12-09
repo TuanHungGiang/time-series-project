@@ -14,7 +14,13 @@ from IPython.display import FileLink, Image, display
 
 WORK = Path("/kaggle/working")
 QUGS_A = Path("/kaggle/input/datasets/giangtuanhung/quatar-a/Dataset A")
-HELL_H5 = Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5")
+HELL_DIR = Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset")
+HELL_H5 = HELL_DIR / "data_100Hz.h5"
+if not HELL_H5.is_file():
+    found = sorted(HELL_DIR.rglob("*.h5"))
+    print("h5 files in dataset:", [str(f) for f in found])
+    if len(found) == 1:
+        HELL_H5 = found[0]
 N_SEEDS = globals().get("N_SEEDS", 10)
 DATASETS = tuple(globals().get("DATASETS", ("QUGS", "HellBridge")))
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
