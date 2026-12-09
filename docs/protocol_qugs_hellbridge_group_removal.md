@@ -77,3 +77,15 @@ Trong q1350, AUC của CLMM Local Scan tăng khi mất ít sensor. Với mỗi m
 - Kết quả trái với kỳ vọng, hoặc CLMM Local Scan có nhóm giảm vượt đối chứng có ý nghĩa, được ghi vào NEGATIVE_RESULTS.md (EN+VI).
 - Thí nghiệm chạy trên Kaggle; chạy local chỉ để smoke test.
 - Đầu ra: mask kèm nhãn nhóm, metric theo seed cho mọi mask và chính sách, bảng chỉ tiêu E1–E5, điểm từng cửa sổ, chẩn đoán dịch chuyển điểm, và hình heatmap và biểu đồ cột (mô hình × nhóm).
+
+
+## Amendment 3 / Bổ sung 3 (before the run / trước khi chạy)
+
+- **Progressive nested removal.** Whole groups are removed one after another up to 50% of channels in pre-fixed orders: `span_forward` (index order), `redundant_first` (ascending healthy-fit conditional variance, shrinkage 0.05, healthy fit windows only) and 20 random group permutations (HellBridge sections; Qatar blocks B1-B6). Absolute AUC, recall at FPR<=5% and FPR are reported in `absolute_metrics_by_mask_family.csv` (also for random controls). No order is chosen from test results.
+- **Relative Energy** is kept in the model list.
+- Models are retrained with the q1350 seeds on Kaggle. Loading q1350 weights remains optional (`saved_weights.py`) and is not used for the reported run until the complete-input AUC reproduces `complete.csv`.
+- Scenario wording: sensor loss is a simulated stress scenario added by the authors, not a failure in the datasets.
+
+- **Loại bỏ lũy tiến lồng nhau.** Bỏ nguyên nhóm lần lượt tới 50% kênh theo thứ tự định trước: `span_forward`, `redundant_first` (phương sai có điều kiện tăng dần, chỉ dữ liệu khoẻ) và 20 hoán vị ngẫu nhiên. AUC tuyệt đối, recall tại FPR<=5% và FPR (cả nhóm ngẫu nhiên) nằm trong `absolute_metrics_by_mask_family.csv`. Không chọn thứ tự theo kết quả test.
+- Giữ Relative Energy. Mô hình huấn luyện lại theo seed q1350 trên Kaggle; nạp trọng số q1350 chỉ là tuỳ chọn, chưa dùng cho kết quả báo cáo.
+- Mất cảm biến là kịch bản căng thẳng mô phỏng do tác giả thêm vào, không phải lỗi của bộ dữ liệu.

@@ -25,7 +25,7 @@ from .qugs_hellbridge_single_sensor import BASELINE, CASES, add_clean_drop, summ
 
 PROTOCOL = "q1360-group-removal-v1"
 CONFIG = Path(__file__).resolve().parents[2] / "configs" / "experiments" / "sensor_groups_q1360.json"
-MODELS = tuple(model for model in TRAINERS if model != "relative_energy")
+MODELS = TRAINERS  # includes the training-free Relative Energy control
 PRIMARY = "two_tail"
 CONTROLS = 20
 BOOTSTRAP = 1000
@@ -59,7 +59,43 @@ def random_controls(dataset, channels, size, forbidden, count=CONTROLS):
     return chosen
 
 
-def group_plan(dataset, channels, config):
+def progressive_removals(dataset, channels, config, groupings, unique):
+    """Nested masks: remove whole groups one after another, up to a fixed loss, in pre-stated orders."""
+    setting = config.get("progressive", {}).get(dataset)
+    if not setting:
+        return []
+    index = {name: i for i, name in enumerate(channels)}
+    groups = groupings[setting["grouping"]]
+    names = list(groups)
+    orders = {"span_forward": names}
+    if unique is not None:
+        level = {g: float(np.mean([unique[index[s]] for s in groups[g]])) for g in names}
+        orders["redundant_first"] = sorted(names, key=lambda g: (level[g], names.index(g)))
+    rng = control_rng(dataset, 10_000)
+    permutations = [(f"random", i, [names[j] for j in rng.permutation(len(names))])
+                    for i in range(1, config["progressive"]["random_orders"] + 1)]
+    plan = [(name, 0, order) for name, order in orders.items()] + permutations
+    removals = []
+    for name, replicate, order in plan:
+        members = []
+        for step, group in enumerate(order, start=1):
+            members = members + groups[group]
+            if 100 * len(members) / len(channels) > setting["max_loss_percent"] + 1e-9:
+                break
+            removals.append((f"prog|{name}|k{step}", replicate, "progressive", name, f"k{step}", list(members)))
+    return removals
+
+
+def healthy_conditional_variance(data, shrinkage=.05):
+    """Unique variance of each channel given the others, from healthy fit windows only."""
+    c = len(data.channels)
+    x = data.raw[data.part("fit")].transpose(0, 2, 1).reshape(-1, c)
+    correlation = np.nan_to_num(np.corrcoef(x, rowvar=False))
+    np.fill_diagonal(correlation, 1.)
+    return 1 / np.diag(np.linalg.inv((1 - shrinkage) * correlation + shrinkage * np.eye(c)))
+
+
+def group_plan(dataset, channels, config, unique=None):
     """Return [(condition, replicate, kept)] and a mask table with group labels."""
     index = {name: i for i, name in enumerate(channels)}
     groupings = config["groups"][dataset]
@@ -83,6 +119,8 @@ def group_plan(dataset, channels, config):
         for replicate, picked in enumerate(random_controls(dataset, len(channels), size, structured), start=1):
             removals.append((f"random|n{size}", replicate, "random", "control", f"n{size}",
                              [channels[i] for i in picked]))
+
+    removals.extend(progressive_removals(dataset, channels, config, groupings, unique))
 
     plan = [("clean", 0, np.ones(len(channels), dtype=bool))]
     rows = [dict(condition="clean", replicate=0, mask_family="clean", grouping="none", group="none",
@@ -373,6 +411,13 @@ def write_study(root, metrics, shift, config):
                         ("E5_model_agreement", e5_agreement), ("E5_prestated_checks", e5_checks)):
         table.to_csv(root / f"{name}.csv", index=False)
     shift.to_csv(root / "score_shift_by_mask_seed.csv", index=False)
+    absolute = metrics.loc[metrics.mask_family.isin(("group", "pair", "random", "progressive", "clean"))]
+    absolute.groupby(["dataset", "method", "policy", "mask_family", "grouping", "group", "removed_count", "seed"],
+                     as_index=False)[["auc", "recall_low_fpr", "fpr"]].mean().groupby(
+        ["dataset", "method", "policy", "mask_family", "grouping", "group", "removed_count"], as_index=False)[
+        ["auc", "recall_low_fpr", "fpr"]].agg(["mean", "std"]).pipe(
+        lambda t: t.set_axis(["_".join(c).strip("_") for c in t.columns], axis=1)).to_csv(
+        root / "absolute_metrics_by_mask_family.csv", index=False)
     folder = root / "figures"
     for dataset, groupings in config["groups"].items():
         if dataset not in set(metrics.dataset):
@@ -434,7 +479,8 @@ def main():
     for dataset in cli.datasets:
         raw = loaders[dataset]()
         validate(raw)
-        plan, masks = group_plan(dataset, list(raw.channels), config)
+        unique = healthy_conditional_variance(StudyDataset(**vars(raw), plan=[]))
+        plan, masks = group_plan(dataset, list(raw.channels), config, unique)
         data = StudyDataset(**vars(raw), plan=plan)
         design = cli.out / "figures" / dataset
         design.mkdir(parents=True, exist_ok=True)

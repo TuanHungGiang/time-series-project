@@ -10,34 +10,156 @@
   "groups": {
     "HellBridge": {
       "section": {
-        "S1": ["AL01/z", "AL02/z", "AL03/z", "AL04/z"],
-        "S2": ["AL05/z", "AL06/z", "AL07/z", "AL08/z"],
-        "S3": ["AL09/z", "AL10/z", "AL11/z", "AL12/z"],
-        "S4": ["AL13/z", "AL14/z", "AL15/z", "AL16/z"],
-        "S5": ["AL17/z", "AL18/z", "AL19/z", "AL20/z"],
-        "S6": ["AL21/z", "AL22/z", "AL23/z", "AL24/z"],
-        "S7": ["AL25/z", "AL26/z", "AL27/z", "AL28/z"],
-        "S8": ["AL29/z", "AL30/z", "AL31/z", "AL32/z"],
-        "S9": ["AL33/z", "AL34/z", "AL35/z", "AL36/z"],
-        "S10": ["AL37/z", "AL38/z", "AL39/z", "AL40/z"]
+        "S1": [
+          "AL01/z",
+          "AL02/z",
+          "AL03/z",
+          "AL04/z"
+        ],
+        "S2": [
+          "AL05/z",
+          "AL06/z",
+          "AL07/z",
+          "AL08/z"
+        ],
+        "S3": [
+          "AL09/z",
+          "AL10/z",
+          "AL11/z",
+          "AL12/z"
+        ],
+        "S4": [
+          "AL13/z",
+          "AL14/z",
+          "AL15/z",
+          "AL16/z"
+        ],
+        "S5": [
+          "AL17/z",
+          "AL18/z",
+          "AL19/z",
+          "AL20/z"
+        ],
+        "S6": [
+          "AL21/z",
+          "AL22/z",
+          "AL23/z",
+          "AL24/z"
+        ],
+        "S7": [
+          "AL25/z",
+          "AL26/z",
+          "AL27/z",
+          "AL28/z"
+        ],
+        "S8": [
+          "AL29/z",
+          "AL30/z",
+          "AL31/z",
+          "AL32/z"
+        ],
+        "S9": [
+          "AL33/z",
+          "AL34/z",
+          "AL35/z",
+          "AL36/z"
+        ],
+        "S10": [
+          "AL37/z",
+          "AL38/z",
+          "AL39/z",
+          "AL40/z"
+        ]
       }
     },
     "QUGS": {
       "cluster": {
-        "C1": ["DOF 01", "DOF 11", "DOF 13", "DOF 15"],
-        "C2": ["DOF 02", "DOF 04", "DOF 07", "DOF 09", "DOF 12", "DOF 14"],
-        "C3": ["DOF 03", "DOF 08"],
-        "C4": ["DOF 05", "DOF 06", "DOF 10"],
-        "C5": ["DOF 16", "DOF 18", "DOF 20", "DOF 21", "DOF 23", "DOF 25", "DOF 26", "DOF 28", "DOF 30"],
-        "C6": ["DOF 17", "DOF 19", "DOF 22", "DOF 24", "DOF 27", "DOF 29"]
+        "C1": [
+          "DOF 01",
+          "DOF 11",
+          "DOF 13",
+          "DOF 15"
+        ],
+        "C2": [
+          "DOF 02",
+          "DOF 04",
+          "DOF 07",
+          "DOF 09",
+          "DOF 12",
+          "DOF 14"
+        ],
+        "C3": [
+          "DOF 03",
+          "DOF 08"
+        ],
+        "C4": [
+          "DOF 05",
+          "DOF 06",
+          "DOF 10"
+        ],
+        "C5": [
+          "DOF 16",
+          "DOF 18",
+          "DOF 20",
+          "DOF 21",
+          "DOF 23",
+          "DOF 25",
+          "DOF 26",
+          "DOF 28",
+          "DOF 30"
+        ],
+        "C6": [
+          "DOF 17",
+          "DOF 19",
+          "DOF 22",
+          "DOF 24",
+          "DOF 27",
+          "DOF 29"
+        ]
       },
       "block": {
-        "B1": ["DOF 01", "DOF 02", "DOF 03", "DOF 04", "DOF 05"],
-        "B2": ["DOF 06", "DOF 07", "DOF 08", "DOF 09", "DOF 10"],
-        "B3": ["DOF 11", "DOF 12", "DOF 13", "DOF 14", "DOF 15"],
-        "B4": ["DOF 16", "DOF 17", "DOF 18", "DOF 19", "DOF 20"],
-        "B5": ["DOF 21", "DOF 22", "DOF 23", "DOF 24", "DOF 25"],
-        "B6": ["DOF 26", "DOF 27", "DOF 28", "DOF 29", "DOF 30"]
+        "B1": [
+          "DOF 01",
+          "DOF 02",
+          "DOF 03",
+          "DOF 04",
+          "DOF 05"
+        ],
+        "B2": [
+          "DOF 06",
+          "DOF 07",
+          "DOF 08",
+          "DOF 09",
+          "DOF 10"
+        ],
+        "B3": [
+          "DOF 11",
+          "DOF 12",
+          "DOF 13",
+          "DOF 14",
+          "DOF 15"
+        ],
+        "B4": [
+          "DOF 16",
+          "DOF 17",
+          "DOF 18",
+          "DOF 19",
+          "DOF 20"
+        ],
+        "B5": [
+          "DOF 21",
+          "DOF 22",
+          "DOF 23",
+          "DOF 24",
+          "DOF 25"
+        ],
+        "B6": [
+          "DOF 26",
+          "DOF 27",
+          "DOF 28",
+          "DOF 29",
+          "DOF 30"
+        ]
       }
     }
   },
@@ -55,5 +177,21 @@
     "TimesNet_QUGS": "largest excess drop in C5 or C6",
     "TimesNet_HellBridge": "largest excess drop in S8, S3 or S2",
     "CLMM_Local_Scan": "no group with an excess drop at q < 0.05 on either dataset"
+  },
+  "progressive": {
+    "random_orders": 20,
+    "orders": {
+      "span_forward": "groups in index order from the first sensor (HellBridge: from the AL01 end)",
+      "redundant_first": "groups ordered by ascending mean healthy-fit conditional variance (correlation shrinkage 0.05), computed on healthy fit windows only",
+      "random": "20 random group permutations (seeded by sha256 of q1360-group-control/<dataset>/10000)"
+    },
+    "HellBridge": {
+      "grouping": "section",
+      "max_loss_percent": 50
+    },
+    "QUGS": {
+      "grouping": "block",
+      "max_loss_percent": 50
+    }
   }
 }
