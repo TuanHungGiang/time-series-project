@@ -22,7 +22,7 @@ TRAIN_BATCH = 60            # shared training batch size (the official scripts u
 SEED = 20270905             # first seed of the 10-seed list
 DATASETS = ("QUGS", "HellBridge")
 MODELS = ("timesnet", "moderntcn", "tranad", "scatterad", "cnn_ae_1d",
-          "pca_spe", "ar5_msd", "clmm")
+          "pca_spe", "ar5_msd")
 MAX_EPOCHS, PATIENCE = 50, 10   # every deep model: at most 50 epochs, early stop, best epoch restored
 CLMM_EPOCHS, CLMM_PATIENCE = MAX_EPOCHS, PATIENCE
 LOCAL_SCAN = True
