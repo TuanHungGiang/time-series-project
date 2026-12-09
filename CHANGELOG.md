@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pre-register protocol q1380 (held-out healthy session on HellBridge, sensor-loss stress, time and log-Welch input families, hypotheses H1-H3 with failures to NEGATIVE_RESULTS). Protocol only; no code or results.
+
 - q1370 score views: `score_views.py` and `--views` add energy-adjusted (S2) and two-sided (S3) scores for every detector, energy-only and random controls, and pAUC 0.05 (energy E uses z-scored channels, scaled on the healthy fit windows; `evaluate` gets an optional `extend` hook; raw scores unchanged). Synthetic check only; Local Scan stays a CLMM-Net block only (not applied to baselines).
 
 - q1370 Amendment 1 (EN and VI protocol only, no code yet): score parity for all detectors. The raw score stays primary; energy-adjusted (S2) and two-sided (S3) views, energy-only and random controls, pAUC 0.05 and balanced accuracy are added with one shared rule, and Local Scan is an ablation row on the channel-wise baselines. The q1350 S2 numbers on QUGS A are marked exploratory.

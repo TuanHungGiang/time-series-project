@@ -133,3 +133,5 @@ The one-seed baseline diagnostic repeats the matched protocol and evaluates each
 Q1370 Amendment 1 fixes the score-parity rules before the run: raw score primary, S2 energy-adjusted and S3 two-sided views for every detector, energy-only and random controls, extra metrics, Local Scan on baselines as an ablation, shared budget. The S2 values seen on q1350 QUGS A checkpoints are exploratory. Not committed yet; no code written.
 
 Q1370 score views are implemented (`score_views.py`, `--views` default on, pAUC added to the metrics). Verified on synthetic data only. Local Scan is applied to CLMM-Net only, by decision. Pending: the Kaggle run, and checking S2 on HellBridge.
+
+Q1380 protocol (docs/protocol_heldout_stress.md, EN and VI) is pre-registered: held-out healthy session on HellBridge, sensor-loss stress, input families T and S, hypotheses H1-H3. No code or results yet. Spectral CLMM-Net is out of scope.
