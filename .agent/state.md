@@ -149,3 +149,6 @@ Q1390 protocol (docs/protocol_z24_diagnosis.md, EN and VI) is pre-registered: Z2
 - q1390 transfer code written (`z24_transfer.py`, Amendment 3: spectral gain switched off in both arms; with complete input CLMM-Net = TimesNet backbone + Local Scan, adapter inactive). Next: Kaggle run of `experiments/kaggle_z24_transfer.py` (10 seeds, confirmation part), then `decide`.
 
 - Back on sensor loss (author decision after the Z24 work): q1360 two-GPU launcher added; run pending on Kaggle. Manuscript: the BA-under-loss sentence now uses 62 independent runs and per-detector Wilcoxon tests.
+
+- q1400 (2026-12-11): protocol `docs/protocol_two_tail_head.md` written before any run. Motivation: the batch-60 run of 2026-12-10 showed `clmm_paper` equals TimesNet on Z24 with complete input (0.696) while a zero-prediction energy control reaches 0.860, and the existing Z24 score direction uses labelled validation records. Plan: head S_w = Z_w + w|Z_E|, w chosen per bridge by healthy-session shift (healthy validation windows only), pilot rules 1-3 fixed in the protocol, ten new seeds (20270906-20270915) for confirmation only if the pilot is accepted. The seed 20270905 test numbers were seen before the protocol; disclosed in it. Next: run `experiments/kaggle_clmm_two_tail_head_1seed.py` on Kaggle (user), then read `pilot_judgement.csv`; failures to NEGATIVE_RESULTS.md.
+

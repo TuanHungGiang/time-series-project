@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pre-register protocol q1400 (EN and VI): one healthy-only CLMM-Net score head S_w = Z_w + w|Z_E| for Z24 and HellBridge, upper-tail/two-sided directions fixed a priori (no damage label orients any score), w chosen by healthy-session shift on healthy validation windows only, pilot acceptance rules fixed before the run. Add `scripts/run_clmm_two_tail_head.py` (builds on the batch-60 shared runners imported from the Codex commit 270b150) and `experiments/kaggle_clmm_two_tail_head_1seed.py`. Synthetic checks of selection (test rows ignored) and judgement pass; the one-seed Kaggle run is pending.
+
 - Add `experiments/kaggle_group_removal_2gpu.py`: q1360 whole-group removal over ten seeds on T4 x2 (five seeds per GPU in separate folders, then one merge pass that reuses the finished folders). Settings of the protocol unchanged. Not yet run.
 
 - Add `z24_transfer.py` (q1390 Amendment 2-3): CLMM-Net with Local Scan on R0 vs R2 input, ten paired seeds, spectral gain statistic switched off in both arms, acceptance rule in `decide`; Kaggle launcher `experiments/kaggle_z24_transfer.py`. Not yet run on real Z24.
