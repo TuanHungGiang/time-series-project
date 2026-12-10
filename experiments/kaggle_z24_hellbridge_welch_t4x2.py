@@ -21,6 +21,8 @@ RESUME_COMPATIBLE_HASHES = {
     "bebb80c88cd468fc4c65cdc1a5de70855ef1d2dfd35918b34325611dda081344",
     "1d75299bda19512f404b7f6a31b1f265d9b4cdf530c2515aa1dcf6cb969f98e8",
     "c32b015e2c0eaa9f045ab5185c30992c6743af9a57ecfbb9a4aabceaf864f83b",
+    "b0933e32de4f85d2253bcbd40b44662bfca199abe77b5682395d6912026a2f4d",
+    "048e90eab0aecfbf15771293e9967642229a87248a30354d94186edcc1ea8cf4",
 }
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
          20271109, 20271123, 20271207, 20271219, 20280103)
@@ -35,8 +37,12 @@ MODELS = {
     "moderntcn": "ModernTCN",
     "scatterad": "ScatterAD (adapted)",
     "cnn_ae_1d": "CNN-AE 1D",
+    "clmm_band_scan": "CLMM-Net + Band Local Scan",
+    "signed_peak_shift": "Signed peak shift (no network)",
+    "clmm_band_shift": "CLMM-Net + Band Local Scan and shift",
 }
 NATIVE, CLMM = "timesnet_native", "clmm_local_scan"
+NEW_HEADS = ("clmm_band_scan", "signed_peak_shift", "clmm_band_shift")
 GPU_TRAINERS = ("scatterad", NATIVE, "tranad", "moderntcn", "cnn_ae_1d")
 WELCH_LENGTH, OVERLAP, PSD_POINTS, FLOOR = 256, 128, 128, 1e-15
 SPECTRA = ("log_welch", "centered", "contrast", "modal")
@@ -157,16 +163,19 @@ def spectral_features(log_power, fit, spectrum, fs=100):
     return result.astype(np.float32), dict(weight=weight, healthy_level=fit_level, healthy_spread=spread)
 
 
-def cache_input(folder, data, spectrum="log_welch"):
+def cache_input(folder, data, spectrum="log_welch", keep_log_power=False):
     import numpy as np
 
     folder.mkdir(parents=True, exist_ok=True)
     fit = data.part("fit")
     if not data.manifest.iloc[fit].label.eq(0).all():
         raise ValueError("Feature fitting must use healthy windows only")
-    x, stats = spectral_features(log_welch(data.raw, data.fs), fit, spectrum, data.fs)
+    log_power = log_welch(data.raw, data.fs)
+    x, stats = spectral_features(log_power, fit, spectrum, data.fs)
     feature_file = "log_welch.npy" if spectrum == "log_welch" else "features.npy"
     np.save(folder / feature_file, x, allow_pickle=False)
+    if keep_log_power and feature_file != "log_welch.npy":
+        np.save(folder / "log_welch.npy", log_power, allow_pickle=False)
     if stats:
         np.savez(folder / "spectrum_fit_stats.npz", **stats)
     data.manifest.to_csv(folder / "window_manifest.csv", index=False)
@@ -175,11 +184,14 @@ def cache_input(folder, data, spectrum="log_welch"):
     print(f"READY {data.name}/{data.group}: {tuple(x.shape)} {spectrum}", flush=True)
 
 
-def cached_input(folder):
+def cached_input(folder, keep_log_power=False):
     if not (folder / "dataset.json").exists():
         return False
     info = json.loads((folder / "dataset.json").read_text(encoding="utf-8"))
-    if not all((folder / file).is_file() for file in (info.get("feature_file", "log_welch.npy"), "window_manifest.csv")):
+    files = {info.get("feature_file", "log_welch.npy"), "window_manifest.csv"}
+    if keep_log_power:
+        files.add("log_welch.npy")
+    if not all((folder / file).is_file() for file in files):
         raise RuntimeError(f"Incomplete input cache in {folder}")
     return True
 
@@ -236,12 +248,12 @@ def prepare_cache(args, out):
             continue
         group = f"{setup:02d}_{excitation.upper()}"
         folder = input_folder(out, "Z24", group)
-        if not cached_input(folder):
+        if not cached_input(folder, args.band_head):
             part = frame.loc[frame.setup.eq(setup) & frame.excitation.eq(excitation)]
-            cache_input(folder, z24_group(part, channels, group, args.z24_windows), args.spectrum)
+            cache_input(folder, z24_group(part, channels, group, args.z24_windows), args.spectrum, args.band_head)
         cohorts.append(("Z24", group))
     folder = input_folder(out, "HellBridge", HB_GROUP)
-    if not cached_input(folder):
+    if not cached_input(folder, args.band_head):
         data = load_hb(args.hell, out / "inputs")
         validate(data)
         test = data.manifest.loc[data.manifest.split.eq("test")]
@@ -251,7 +263,7 @@ def prepare_cache(args, out):
                     int(test.label.eq(0).sum()), len(damage), damage.state.nunique())
         if observed != expected:
             raise ValueError(f"HellBridge expected q1350 windows/states {expected}; found {observed}")
-        cache_input(folder, data, args.spectrum)
+        cache_input(folder, data, args.spectrum, args.band_head)
     return cohorts
 
 
@@ -285,7 +297,14 @@ def skip_unused_waveform_spectrum(observed, predicted, hann, in_band, segment_co
     return zeros, psd, zeros if segment_consensus else None
 
 
-def evaluate(scorer, data, seed, folder):
+def evaluation_input(scorer, data, indices, log_power):
+    inputs = (data.raw[indices],)
+    if log_power is not None:
+        inputs += (log_power[indices],)
+    return scorer.prepare(*inputs)
+
+
+def evaluate(scorer, data, seed, folder, log_power=None):
     import numpy as np
     import pandas as pd
     from sklearn.metrics import roc_auc_score
@@ -293,8 +312,8 @@ def evaluate(scorer, data, seed, folder):
     from clmm_timesnet.metrics import publication_metrics, recall_at_fpr
 
     val, test = (data.manifest.iloc[data.part(part)] for part in ("val", "test"))
-    val_args = scorer.prepare(data.raw[data.part("val")])
-    test_args = scorer.prepare(data.raw[data.part("test")])
+    val_args = evaluation_input(scorer, data, data.part("val"), log_power)
+    test_args = evaluation_input(scorer, data, data.part("test"), log_power)
     labels = test.label.to_numpy()
     states = [(name, np.asarray(idx)) for name, idx in test.groupby("state").indices.items()]
     rows, state_rows, scores = [], [], []
@@ -331,7 +350,7 @@ def evaluate(scorer, data, seed, folder):
     (folder / "metrics.tmp").replace(folder / "metrics.csv")
 
 
-def score_z24(scorer, data, folder):
+def score_z24(scorer, data, folder, log_power=None):
     import numpy as np
     import pandas as pd
 
@@ -341,7 +360,7 @@ def score_z24(scorer, data, folder):
         indices = data.part(role)
         if not len(indices):
             continue
-        inputs = scorer.prepare(data.raw[indices])
+        inputs = evaluation_input(scorer, data, indices, log_power)
         for condition, replicate, keep in data.masks():
             measured = scorer.scores(*inputs, kept=keep)
             if not np.isfinite(measured).all():
@@ -369,8 +388,22 @@ def run_job(args, out, data, seed, model, source, device):
     start = perf_counter()
     print(f"RUN {device} {data.name}/{data.group} {model} seed={seed}", flush=True)
     block = obs.start_model(data, seed, model, cli, source, folder)
+    log_power = None
     if model == NATIVE:
         scorer = obs.StudyTimesNet(block)
+        if args.band_head:
+            import numpy as np
+            from clmm_modal_band_head import ModalBandScorer
+
+            path = input_folder(out, data.name, data.group) / "log_welch.npy"
+            log_power = np.load(path, mmap_mode="r", allow_pickle=False)
+            if log_power.shape != data.raw.shape:
+                raise ValueError(f"Inconsistent Welch cache in {path.parent}")
+            fit, ref = (data.part(role) for role in ("fit", "reference"))
+            scorer = ModalBandScorer(scorer, log_power[fit], data.raw[ref], log_power[ref],
+                                     data.fs, WELCH_LENGTH)
+            write_json(folder / "bands.json", dict(anchors_hz=scorer.anchors.tolist(),
+                                                  bin_indices=[band.tolist() for band in scorer.bands]))
     elif model in obs.RECONSTRUCTION:
         scorer = obs.PairedReconstruction(block, model)
         scorer.scorer.batch = args.eval_batch
@@ -385,9 +418,9 @@ def run_job(args, out, data, seed, model, source, device):
         finally:
             obs.LENGTH = old_length
     if data.name == "Z24":
-        score_z24(scorer, data, folder)
+        score_z24(scorer, data, folder, log_power)
     else:
-        evaluate(scorer, data, seed, folder)
+        evaluate(scorer, data, seed, folder, log_power)
     write_json(folder / "complete.json", dict(dataset=data.name, group=data.group, seed=seed, trainer=model))
     print(f"DONE {device} {data.name}/{data.group} {model} seed={seed} seconds={perf_counter() - start:.1f}", flush=True)
 
@@ -495,7 +528,13 @@ def run_pending(args, out, jobs, gpu_ids, logs):
         raise RuntimeError(f"{len(remaining)} jobs remain; first is {remaining[0]}. See worker logs in {logs}.")
 
 
-def collect_z24(out, jobs):
+def methods_for_trainer(trainer, band_head):
+    if trainer != NATIVE:
+        return [trainer]
+    return [NATIVE, CLMM, *NEW_HEADS] if band_head else [NATIVE, CLMM]
+
+
+def collect_z24(out, jobs, band_head=False):
     import pandas as pd
     from sklearn.metrics import roc_auc_score
     from clmm_timesnet.metrics import publication_metrics, recall_at_fpr, threshold_from_healthy
@@ -507,7 +546,7 @@ def collect_z24(out, jobs):
             continue
         file = job_folder(out, (name, group, seed, model)) / "scores.csv.gz"
         frame = pd.read_csv(file)
-        names = [NATIVE, CLMM] if model == NATIVE else [model]
+        names = methods_for_trainer(model, band_head)
         if frame.duplicated(["sample_id", "condition", "replicate"]).any():
             raise ValueError(f"Duplicate window scores in {file}")
         records = frame.groupby(meta_cols, as_index=False)[names].median()
@@ -544,12 +583,28 @@ def collect_z24(out, jobs):
     return pd.DataFrame(result)
 
 
+def export_head_deltas(out, by_mask):
+    import pandas as pd
+
+    index = ["dataset", "loss_percent", "seed", "replicate"]
+    all_scores = by_mask.set_index([*index, "method"])[list(METRICS)]
+    baseline = all_scores.xs(CLMM, level="method")
+    differences = pd.concat([
+        all_scores.xs(name, level="method").subtract(baseline).add_prefix("delta_").assign(method=name).reset_index()
+        for name in NEW_HEADS
+    ], ignore_index=True)
+    differences.to_csv(out / "head_deltas_by_mask.csv", index=False)
+    cols = [f"delta_{m}" for m in METRICS]
+    per_seed = differences.groupby(["dataset", "loss_percent", "method", "seed"], as_index=False)[cols].mean()
+    per_seed.to_csv(out / "head_deltas_by_seed.csv", index=False)
+
+
 def collect(args, out, cohorts, jobs):
     import pandas as pd
 
     folders = [job_folder(out, job) for job in jobs]
     hb = [pd.read_csv(job_folder(out, job) / "metrics.csv") for job in jobs if job[0] == "HellBridge"]
-    by_mask = pd.concat([collect_z24(out, jobs), *hb], ignore_index=True)
+    by_mask = pd.concat([collect_z24(out, jobs, args.band_head), *hb], ignore_index=True)
     keys = ["dataset", "method", "loss_percent"]
     if by_mask.duplicated(keys + ["seed", "replicate"]).any():
         raise ValueError("Duplicate mask results")
@@ -562,11 +617,16 @@ def collect(args, out, cohorts, jobs):
     summary["seeds"] = by_seed.groupby(keys).size()
     summary = summary.reset_index()
     expected = summary.method.map({"pca_spe": 1}).fillna(args.seeds)
-    if len(summary) != len(DATASETS) * len(MODELS) * len(RATES) or not summary.seeds.eq(expected).all():
+    methods = {name for *_, trainer in jobs for name in methods_for_trainer(trainer, args.band_head)}
+    expected_cells = {(dataset, method, loss) for dataset in DATASETS for method in methods for loss in RATES.values()}
+    actual_cells = set(summary[keys].itertuples(index=False, name=None))
+    if actual_cells != expected_cells or not summary.seeds.eq(expected).all():
         raise ValueError("Missing model, seed, or sensor-loss results")
     by_mask.to_csv(out / "metrics_by_mask_seed.csv", index=False)
     by_seed.to_csv(out / "metrics_by_seed.csv", index=False)
     summary.to_csv(out / "summary_mean_sd.csv", index=False)
+    if args.band_head:
+        export_head_deltas(out, by_mask)
     for file in ("epoch_losses.csv", "adapter_losses.csv", "checkpoints.csv", "alarms_by_state.csv"):
         paths = [path / file for path in folders if (path / file).exists()]
         if paths:
@@ -622,6 +682,9 @@ def main():
     parser.add_argument("--z24-excitation", choices=("both", "avt", "fvt"), default="both")
     parser.add_argument("--z24-windows", type=int, default=8)
     parser.add_argument("--spectrum", choices=SPECTRA, default="log_welch")
+    parser.add_argument("--band-head", action="store_true", help="Compare bandwise CLMM heads on the shared backbone")
+    parser.add_argument("--trainer-set", choices=("all", "core"), default="all",
+                        help="core runs PCA-SPE and the shared TimesNet/CLMM backbone")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--seeds", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--masks-per-level", type=int, choices=range(1, 6), default=5)
@@ -648,7 +711,8 @@ def main():
     work = Path("/kaggle/working")
     args.repo = checkout(work, RUNNER_COMMIT)
     args.baseline_dir = checkout(work, BASELINE_COMMIT) / "research/mdr_shm_kaggle"
-    install_pyg()
+    if args.trainer_set == "all":
+        install_pyg()
     selected = SEEDS[:args.seeds]
     config = dict(code_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                   runner_commit=RUNNER_COMMIT, baseline_commit=BASELINE_COMMIT, z24=str(args.z24),
@@ -667,6 +731,10 @@ def main():
     if args.spectrum == "modal":
         config["modal"] = dict(band_hz=MODAL_BAND, peaks=MODAL_PEAKS, width_hz=MODAL_WIDTH_HZ,
                               weight_floor=MODAL_FLOOR, bin_shrinkage=BIN_SHRINKAGE)
+    if args.band_head:
+        config["clmm_score"] = "band_local_scan_and_signed_shift"
+    if args.trainer_set != "all":
+        config["trainer_set"] = args.trainer_set
     config = json.loads(json.dumps(config))
     key = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:8]
     out = args.out or work / f"{args.spectrum}_z24_hellbridge_{args.seeds}seed_{key}"
@@ -680,8 +748,9 @@ def main():
     if any(statuses.values()):
         raise RuntimeError(f"Input preparation failed. See {logs / 'prepare.log'}")
     cohorts = json.loads((out / "cohorts.json").read_text(encoding="utf-8"))
+    trainers = GPU_TRAINERS if args.trainer_set == "all" else (NATIVE,)
     jobs = [(name, group, seed, model)
-            for model in GPU_TRAINERS for seed in selected for name, group in cohorts]
+            for model in trainers for seed in selected for name, group in cohorts]
     jobs += [(name, group, selected[0], "pca_spe") for name, group in cohorts]
     run_pending(args, out, jobs, gpu_ids, logs)
     statuses = launch_tasks(args, out, logs, [("collect", None, dict(phase="collect", cohorts=cohorts, jobs=jobs))])
