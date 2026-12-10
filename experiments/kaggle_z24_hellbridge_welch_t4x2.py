@@ -19,6 +19,8 @@ BASELINE_COMMIT = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
 RESUME_COMPATIBLE_HASHES = {
     "3d51e460c94327992af6fc81216083fdd05c2c49cdfea2b65e5479e47030e954",
     "bebb80c88cd468fc4c65cdc1a5de70855ef1d2dfd35918b34325611dda081344",
+    "1d75299bda19512f404b7f6a31b1f265d9b4cdf530c2515aa1dcf6cb969f98e8",
+    "c32b015e2c0eaa9f045ab5185c30992c6743af9a57ecfbb9a4aabceaf864f83b",
 }
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
          20271109, 20271123, 20271207, 20271219, 20280103)
@@ -37,6 +39,10 @@ MODELS = {
 NATIVE, CLMM = "timesnet_native", "clmm_local_scan"
 GPU_TRAINERS = ("scatterad", NATIVE, "tranad", "moderntcn", "cnn_ae_1d")
 WELCH_LENGTH, OVERLAP, PSD_POINTS, FLOOR = 256, 128, 128, 1e-15
+SPECTRA = ("log_welch", "centered", "contrast", "modal")
+SMOOTH_BINS, BACKGROUND_FRACTION, LEVEL_FRACTION, WEIGHT_FLOOR = 9, 0.50, 0.25, 0.50
+MODAL_BAND = (2.0, 35.0)
+MODAL_PEAKS, MODAL_WIDTH_HZ, MODAL_FLOOR, BIN_SHRINKAGE = 4, 1.0, 0.20, 0.25
 ALPHA, BATCH, TIMESNET_EVAL_BATCH = 0.05, 48, 8
 RATES = {"clean": 0, "sensor_0.10": 10, "sensor_0.30": 30, "sensor_0.50": 50}
 METRICS = ("auc", "ap", "ba", "precision", "recall", "f1", "recall_low_fpr", "fpr", "pauc")
@@ -86,21 +92,94 @@ def input_folder(out, name, group):
     return out / "inputs" / name / group
 
 
-def cache_input(folder, data):
+def modal_features(log_power, fit, fs):
+    """Healthy peak neighborhoods with frequency-specific centering and shrinkage."""
+    import numpy as np
+    from scipy.signal import find_peaks
+
+    freqs = np.fft.rfftfreq(WELCH_LENGTH, d=1 / fs)[1:]
+    in_band = (freqs >= MODAL_BAND[0]) & (freqs <= MODAL_BAND[1])
+    indices = np.flatnonzero(in_band)
+    if len(fit) < 2 or len(indices) < 3:
+        raise ValueError("Modal features require a healthy fit cohort and frequencies in 2–35 Hz")
+    shape = log_power - log_power[..., in_band].mean(axis=-1, keepdims=True)
+    healthy = shape[fit]
+    mean_curve = np.median(healthy, axis=(0, 1))[in_band]
+    spacing = max(1, int(np.ceil(MODAL_WIDTH_HZ / (fs / WELCH_LENGTH))))
+    peaks, props = find_peaks(mean_curve, prominence=0, distance=spacing)
+    top = peaks[np.argsort(-props["prominences"], kind="stable")[:MODAL_PEAKS]]
+    anchors = freqs[indices[top]]
+    weight = np.full_like(freqs, MODAL_FLOOR)
+    if len(anchors):
+        dist = np.min(np.abs(freqs[:, None] - anchors[None, :]), axis=1)
+        weight[in_band] += (1.0 - MODAL_FLOOR) * np.exp(-0.5 * (dist[in_band] / MODAL_WIDTH_HZ) ** 2)
+    else:
+        weight[in_band] = 1.0
+
+    center = np.median(healthy, axis=0)
+    spread = (1.4826 * np.median(np.abs(healthy - center), axis=0)).clip(min=1e-5)
+    floor = np.median(spread[:, in_band], axis=-1, keepdims=True)
+    scale = np.sqrt((1.0 - BIN_SHRINKAGE) * spread ** 2 + BIN_SHRINKAGE * floor ** 2)
+    result = (shape - center) / scale * weight
+    if not np.isfinite(result).all():
+        raise ValueError("Nonfinite modal features")
+    return result.astype(np.float32), dict(weight=weight, peak_hz=anchors, healthy_center=center, healthy_scale=scale)
+
+
+def spectral_features(log_power, fit, spectrum, fs=100):
+    """Operate independently on each sensor; learn all reference statistics on healthy fit."""
+    import numpy as np
+
+    if spectrum == "log_welch":
+        return log_power, {}
+    if spectrum == "modal":
+        return modal_features(log_power, fit, fs)
+    level = log_power.mean(axis=-1, keepdims=True)
+    shape = log_power - level
+    if spectrum == "centered":
+        return shape, {}
+    if spectrum != "contrast" or len(fit) < 2:
+        raise ValueError("Spectral contrast requires at least two healthy fitting windows")
+
+    from scipy.ndimage import uniform_filter1d
+
+    background = uniform_filter1d(shape, size=SMOOTH_BINS, axis=-1, mode="reflect")
+    contrast = shape - BACKGROUND_FRACTION * background
+    healthy = contrast[fit]
+    center = np.median(healthy, axis=0)
+    spread = 1.4826 * np.median(np.abs(healthy - center), axis=0)
+    channel_scale = np.maximum(np.median(spread, axis=-1, keepdims=True), 1e-6)
+    weight = WEIGHT_FLOOR + (1 - WEIGHT_FLOOR) * channel_scale / (channel_scale + spread)
+    fit_level = np.median(level[fit], axis=0)
+    result = weight * contrast + LEVEL_FRACTION * (level - fit_level)
+    if not np.isfinite(result).all():
+        raise ValueError("Nonfinite spectral contrast")
+    return result.astype(np.float32), dict(weight=weight, healthy_level=fit_level, healthy_spread=spread)
+
+
+def cache_input(folder, data, spectrum="log_welch"):
     import numpy as np
 
     folder.mkdir(parents=True, exist_ok=True)
-    x = log_welch(data.raw, data.fs)
-    np.save(folder / "log_welch.npy", x, allow_pickle=False)
+    fit = data.part("fit")
+    if not data.manifest.iloc[fit].label.eq(0).all():
+        raise ValueError("Feature fitting must use healthy windows only")
+    x, stats = spectral_features(log_welch(data.raw, data.fs), fit, spectrum, data.fs)
+    feature_file = "log_welch.npy" if spectrum == "log_welch" else "features.npy"
+    np.save(folder / feature_file, x, allow_pickle=False)
+    if stats:
+        np.savez(folder / "spectrum_fit_stats.npz", **stats)
     data.manifest.to_csv(folder / "window_manifest.csv", index=False)
-    write_json(folder / "dataset.json", dict(group=data.group, fs=data.fs, channels=data.channels, shape=list(x.shape)))
-    print(f"READY {data.name}/{data.group}: {tuple(x.shape)}", flush=True)
+    write_json(folder / "dataset.json", dict(group=data.group, fs=data.fs, channels=data.channels,
+                                             shape=list(x.shape), spectrum=spectrum, feature_file=feature_file))
+    print(f"READY {data.name}/{data.group}: {tuple(x.shape)} {spectrum}", flush=True)
 
 
 def cached_input(folder):
     if not (folder / "dataset.json").exists():
         return False
-    if not all((folder / file).is_file() for file in ("log_welch.npy", "window_manifest.csv")):
+    info = json.loads((folder / "dataset.json").read_text(encoding="utf-8"))
+    if not all((folder / file).is_file() for file in (info.get("feature_file", "log_welch.npy"), "window_manifest.csv")):
         raise RuntimeError(f"Incomplete input cache in {folder}")
     return True
 
@@ -159,7 +238,7 @@ def prepare_cache(args, out):
         folder = input_folder(out, "Z24", group)
         if not cached_input(folder):
             part = frame.loc[frame.setup.eq(setup) & frame.excitation.eq(excitation)]
-            cache_input(folder, z24_group(part, channels, group, args.z24_windows))
+            cache_input(folder, z24_group(part, channels, group, args.z24_windows), args.spectrum)
         cohorts.append(("Z24", group))
     folder = input_folder(out, "HellBridge", HB_GROUP)
     if not cached_input(folder):
@@ -172,7 +251,7 @@ def prepare_cache(args, out):
                     int(test.label.eq(0).sum()), len(damage), damage.state.nunique())
         if observed != expected:
             raise ValueError(f"HellBridge expected q1350 windows/states {expected}; found {observed}")
-        cache_input(folder, data)
+        cache_input(folder, data, args.spectrum)
     return cohorts
 
 
@@ -192,7 +271,7 @@ def open_inputs(out, name, group, masks_per_level):
     info = json.loads((folder / "dataset.json").read_text(encoding="utf-8"))
     chan = info["channels"]
     plan = list(cases(len(chan), info["group"], tuple(range(300, 300 + masks_per_level))))
-    values = np.load(folder / "log_welch.npy", mmap_mode="r", allow_pickle=False)
+    values = np.load(folder / info.get("feature_file", "log_welch.npy"), mmap_mode="r", allow_pickle=False)
     meta = pd.read_csv(folder / "window_manifest.csv")
     return StudyDataset(name, info["group"], info["fs"], chan, values, meta, plan)
 
@@ -542,6 +621,7 @@ def main():
     parser.add_argument("--hell", type=Path, default=Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5"))
     parser.add_argument("--z24-excitation", choices=("both", "avt", "fvt"), default="both")
     parser.add_argument("--z24-windows", type=int, default=8)
+    parser.add_argument("--spectrum", choices=SPECTRA, default="log_welch")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--seeds", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--masks-per-level", type=int, choices=range(1, 6), default=5)
@@ -579,9 +659,17 @@ def main():
                   eval_batch=args.eval_batch, timesnet_eval_batch=TIMESNET_EVAL_BATCH, save_weights=args.save_weights,
                   welch=dict(window="hann", source_samples=1024, nperseg=WELCH_LENGTH, noverlap=OVERLAP,
                              log_floor=FLOOR, remove_dc=True, bins=PSD_POINTS))
+    if args.spectrum != "log_welch":
+        config["spectrum"] = args.spectrum
+    if args.spectrum == "contrast":
+        config["contrast"] = dict(smooth_bins=SMOOTH_BINS, background_fraction=BACKGROUND_FRACTION,
+                                  level_fraction=LEVEL_FRACTION, weight_floor=WEIGHT_FLOOR)
+    if args.spectrum == "modal":
+        config["modal"] = dict(band_hz=MODAL_BAND, peaks=MODAL_PEAKS, width_hz=MODAL_WIDTH_HZ,
+                              weight_floor=MODAL_FLOOR, bin_shrinkage=BIN_SHRINKAGE)
     config = json.loads(json.dumps(config))
     key = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:8]
-    out = args.out or work / f"welch_z24_hellbridge_{args.seeds}seed_{key}"
+    out = args.out or work / f"{args.spectrum}_z24_hellbridge_{args.seeds}seed_{key}"
     out.mkdir(parents=True, exist_ok=True)
     register_protocol(out, config)
     log_root = out / "worker_logs"
