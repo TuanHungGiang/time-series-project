@@ -3,19 +3,23 @@
 import argparse
 import hashlib
 import json
-import multiprocessing as mp
 import os
 from pathlib import Path
-import queue
 import shutil
 import subprocess
 import sys
-import traceback
+from tempfile import mkdtemp
+from threading import Thread
+from time import perf_counter
 
 
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
 RUNNER_COMMIT = "8c30a16cccb072b22ec523089d0e52dfe4870c9a"
 BASELINE_COMMIT = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
+RESUME_COMPATIBLE_HASHES = {
+    "3d51e460c94327992af6fc81216083fdd05c2c49cdfea2b65e5479e47030e954",
+    "bebb80c88cd468fc4c65cdc1a5de70855ef1d2dfd35918b34325611dda081344",
+}
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
          20271109, 20271123, 20271207, 20271219, 20280103)
 DATASETS = ("Z24", "HellBridge")
@@ -283,6 +287,7 @@ def run_job(args, out, data, seed, model, source, device):
     folder.mkdir(parents=True, exist_ok=True)
     cli = argparse.Namespace(device=device, epochs=args.epochs, patience=args.patience,
                              batch_size=BATCH, local_scan=True, clmm=True)
+    start = perf_counter()
     print(f"RUN {device} {data.name}/{data.group} {model} seed={seed}", flush=True)
     block = obs.start_model(data, seed, model, cli, source, folder)
     if model == NATIVE:
@@ -305,77 +310,110 @@ def run_job(args, out, data, seed, model, source, device):
     else:
         evaluate(scorer, data, seed, folder)
     write_json(folder / "complete.json", dict(dataset=data.name, group=data.group, seed=seed, trainer=model))
-    print(f"DONE {device} {data.name}/{data.group} {model} seed={seed}", flush=True)
+    print(f"DONE {device} {data.name}/{data.group} {model} seed={seed} seconds={perf_counter() - start:.1f}", flush=True)
 
 
-def worker(args, out, device, jobs, events):
-    try:
-        setup_imports(args.repo, args.baseline_dir)
-        import torch
-        from clmm_timesnet import hellbridge_spectral_kaggle as spectral
-        import run_hellbridge_source_baselines as source
-
-        torch.set_num_threads(1)
-        if device.startswith("cuda:"):
-            torch.cuda.set_device(int(device.split(":")[1]))
-        spectral.spectrum_statistics = skip_unused_waveform_spectrum
-        data = {}
-        while (job := jobs.get()) is not None:
-            name, group, seed, model = job
-            if (name, group) not in data:
-                data[name, group] = open_inputs(out, name, group, args.masks_per_level)
-            run_job(args, out, data[name, group], seed, model, source, device)
-            events.put(("done", job))
-    except BaseException:
-        events.put(("error", traceback.format_exc()))
-        raise
+def unfinished(out, jobs):
+    return [job for job in jobs if not (job_folder(out, job) / "complete.json").is_file()]
 
 
-def run_pending(args, out, jobs, gpus):
-    pending = [job for job in jobs if not (job_folder(out, job) / "complete.json").is_file()]
-    print(f"{len(jobs) - len(pending)} jobs reused, {len(pending)} pending", flush=True)
-    if not pending:
+def run_task(path):
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    args = argparse.Namespace(**spec["args"])
+    for name in ("z24", "hell", "repo", "baseline_dir"):
+        setattr(args, name, Path(getattr(args, name)))
+    out = Path(spec["out"])
+    setup_imports(args.repo, args.baseline_dir)
+    if spec["phase"] == "prepare":
+        write_json(out / "cohorts.json", prepare_cache(args, out))
         return
-    ctx = mp.get_context("spawn")
-    events = ctx.Queue()
-    processes = []
-    for candidates, devices in (
-        ([job for job in pending if job[3] != "pca_spe"], [f"cuda:{i}" for i in range(gpus)]),
-        ([job for job in pending if job[3] == "pca_spe"], ["cpu"]),
-    ):
-        if not candidates:
-            continue
-        work = ctx.Queue()
-        devices = devices[:len(candidates)]
-        for candidate in candidates:
-            work.put(candidate)
-        for _ in devices:
-            work.put(None)
-        for device in devices:
-            process = ctx.Process(target=worker, args=(args, out, device, work, events))
-            process.start()
-            processes.append(process)
+    if spec["phase"] == "collect":
+        collect(args, out, spec["cohorts"], spec["jobs"])
+        return
+
+    import torch
+    from clmm_timesnet import hellbridge_spectral_kaggle as spectral
+    import run_hellbridge_source_baselines as source
+
+    torch.set_num_threads(1)
+    device = spec["device"]
+    if device == "cuda:0":
+        torch.cuda.set_device(0)
+        print(f"CUDA ready: {torch.cuda.get_device_name(0)}", flush=True)
+    spectral.spectrum_statistics = skip_unused_waveform_spectrum
+    data = {}
+    for name, group, seed, model in unfinished(out, spec["jobs"]):
+        if (name, group) not in data:
+            data[name, group] = open_inputs(out, name, group, args.masks_per_level)
+        run_job(args, out, data[name, group], seed, model, source, device)
+
+
+def stream_log(pipe, path, label):
+    with pipe, path.open("w", encoding="utf-8", buffering=1) as log:
+        for line in pipe:
+            log.write(line)
+            print(f"[{label}] {line}", end="", flush=True)
+
+
+def launch_tasks(args, out, logs, tasks):
+    """Each task has its own process, CUDA visibility and persistent log."""
+    statuses, live = {}, []
+    options = {name: str(value) if isinstance(value, Path) else value for name, value in vars(args).items()}
     try:
-        remaining = len(pending)
-        while remaining:
-            try:
-                tag, payload = events.get(timeout=5)
-            except queue.Empty:
-                if any(p.exitcode not in (None, 0) for p in processes) or all(not p.is_alive() for p in processes):
-                    raise RuntimeError("Worker exited early. See the previous output.")
-                continue
-            if tag == "error":
-                raise RuntimeError(payload)
-            remaining -= 1
-        for process in processes:
-            process.join()
-            if process.exitcode:
-                raise RuntimeError(f"Worker exited with code {process.exitcode}")
+        for label, gpu, payload in tasks:
+            manifest, log = (logs / f"{label}.{suffix}" for suffix in ("json", "log"))
+            write_json(manifest, dict(args=options, out=str(out), device="cpu" if gpu is None else "cuda:0", **payload))
+            env = dict(os.environ, CUDA_VISIBLE_DEVICES="" if gpu is None else gpu)
+            process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "--task", str(manifest)],
+                                       env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       text=True, encoding="utf-8", errors="replace", bufsize=1)
+            thread = Thread(target=stream_log, args=(process.stdout, log, label), daemon=True)
+            thread.start()
+            live.append((label, process, thread, log))
+        for label, process, thread, log in live:
+            status = process.wait()
+            thread.join()
+            statuses[label] = status
+            if status:
+                detail = f"signal {-status}" if status < 0 else f"exit code {status}"
+                print(f"[{label}] FAILED ({detail}). Full log: {log}", flush=True)
     finally:
-        for process in processes:
-            if process.is_alive():
+        for _, process, thread, _ in live:
+            if process.poll() is None:
                 process.terminate()
-            process.join()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            thread.join()
+    return statuses
+
+
+def run_pending(args, out, jobs, gpu_ids, logs):
+    pending = unfinished(out, jobs)
+    print(f"{len(jobs) - len(pending)} jobs reused, {len(pending)} pending", flush=True)
+    pca = [job for job in pending if job[3] == "pca_spe"]
+    if pca:
+        statuses = launch_tasks(args, out, logs, [("pca-cpu", None, dict(phase="fit", jobs=pca))])
+        if any(statuses.values()) or unfinished(out, pca):
+            raise RuntimeError(f"PCA-SPE worker did not finish. See {logs / 'pca-cpu.log'}")
+
+    gpu_jobs = [job for job in pending if job[3] != "pca_spe"]
+    if not gpu_jobs:
+        return
+    devices = gpu_ids[:len(gpu_jobs)]
+    tasks = [(f"gpu-{i}", gpu, dict(phase="fit", jobs=gpu_jobs[i::len(devices)]))
+             for i, gpu in enumerate(devices)]
+    statuses = launch_tasks(args, out, logs, tasks)
+    remaining = unfinished(out, gpu_jobs)
+    if remaining and len(devices) > 1:
+        device = next((gpu for label, gpu, _ in tasks if statuses[label] == 0), devices[0])
+        print(f"Retrying {len(remaining)} unfinished jobs on one GPU.", flush=True)
+        launch_tasks(args, out, logs, [("gpu-retry", device, dict(phase="fit", jobs=remaining))])
+    remaining = unfinished(out, gpu_jobs)
+    if remaining:
+        raise RuntimeError(f"{len(remaining)} jobs remain; first is {remaining[0]}. See worker logs in {logs}.")
 
 
 def collect_z24(out, jobs):
@@ -470,8 +508,32 @@ def collect(args, out, cohorts, jobs):
     show[["dataset", "method", "loss_percent", "seeds", *METRICS]].to_csv(out / "display_mean_sd.csv", index=False)
     print(show.pivot(index=["dataset", "method"], columns="loss_percent", values="auc").to_string())
     print(f"RESULTS {out}", flush=True)
-    if args.zip:
-        print(f"ZIP {shutil.make_archive(str(out), 'zip', out)}", flush=True)
+
+
+def register_protocol(out, config):
+    protocol = out / "protocol.json"
+    if protocol.exists():
+        previous = json.loads(protocol.read_text(encoding="utf-8"))
+        if previous == config:
+            return
+        previous_hash = previous.get("code_sha256")
+        previous_settings = {k: v for k, v in previous.items() if k != "code_sha256"}
+        current_settings = {k: v for k, v in config.items() if k != "code_sha256"}
+        if previous_hash not in RESUME_COMPATIBLE_HASHES or previous_settings != current_settings:
+            raise ValueError(f"Existing results use a different configuration: {out}")
+        write_json(out / "protocol_before_worker_fix.json", previous)
+        print("Resuming with cached inputs and all completed jobs from the earlier runner.", flush=True)
+    write_json(protocol, config)
+
+
+def available_gpus(limit):
+    probe = ("import json, torch; "
+             "print(json.dumps([torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]))")
+    names = json.loads(subprocess.check_output([sys.executable, "-c", probe], text=True))
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    slots = [s.strip() for s in visible.split(",")] if visible is not None else list(map(str, range(len(names))))
+    count = min(limit, len(names))
+    return slots[:count], names[:count]
 
 
 def main():
@@ -486,6 +548,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--patience", type=int, default=10)
     parser.add_argument("--eval-batch", type=int, default=64)
+    parser.add_argument("--gpus", type=int, choices=(1, 2), default=2)
     parser.add_argument("--save-weights", action="store_true")
     parser.add_argument("--zip", action="store_true")
     args = parser.parse_args()
@@ -496,10 +559,8 @@ def main():
         parser.error("--z24-windows must be at least 2")
     for env in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[env] = "1"
-    import torch
-
-    gpus = min(torch.cuda.device_count(), 2)
-    if gpus == 0:
+    gpu_ids, gpu_names = available_gpus(args.gpus)
+    if not gpu_ids:
         parser.error("Enable Kaggle GPU T4 x2")
     for path in (args.z24 / "metadata/records_manifest.csv", args.hell):
         if not path.is_file():
@@ -507,7 +568,6 @@ def main():
     work = Path("/kaggle/working")
     args.repo = checkout(work, RUNNER_COMMIT)
     args.baseline_dir = checkout(work, BASELINE_COMMIT) / "research/mdr_shm_kaggle"
-    setup_imports(args.repo, args.baseline_dir)
     install_pyg()
     selected = SEEDS[:args.seeds]
     config = dict(code_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -523,18 +583,28 @@ def main():
     key = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:8]
     out = args.out or work / f"welch_z24_hellbridge_{args.seeds}seed_{key}"
     out.mkdir(parents=True, exist_ok=True)
-    protocol = out / "protocol.json"
-    if protocol.exists() and json.loads(protocol.read_text(encoding="utf-8")) != config:
-        raise ValueError(f"Existing results use a different configuration: {out}")
-    write_json(protocol, config)
-    print("GPU:", ", ".join(torch.cuda.get_device_name(i) for i in range(gpus)), "\nOutput:", out, flush=True)
-    cohorts = prepare_cache(args, out)
+    register_protocol(out, config)
+    log_root = out / "worker_logs"
+    log_root.mkdir(exist_ok=True)
+    logs = Path(mkdtemp(prefix="run-", dir=log_root))
+    print("GPU:", ", ".join(gpu_names), "\nOutput:", out, "\nLogs:", logs, flush=True)
+    statuses = launch_tasks(args, out, logs, [("prepare", None, dict(phase="prepare"))])
+    if any(statuses.values()):
+        raise RuntimeError(f"Input preparation failed. See {logs / 'prepare.log'}")
+    cohorts = json.loads((out / "cohorts.json").read_text(encoding="utf-8"))
     jobs = [(name, group, seed, model)
             for model in GPU_TRAINERS for seed in selected for name, group in cohorts]
     jobs += [(name, group, selected[0], "pca_spe") for name, group in cohorts]
-    run_pending(args, out, jobs, gpus)
-    collect(args, out, cohorts, jobs)
+    run_pending(args, out, jobs, gpu_ids, logs)
+    statuses = launch_tasks(args, out, logs, [("collect", None, dict(phase="collect", cohorts=cohorts, jobs=jobs))])
+    if any(statuses.values()):
+        raise RuntimeError(f"Report collection failed. See {logs / 'collect.log'}")
+    if args.zip:
+        print(f"ZIP {shutil.make_archive(str(out), 'zip', out)}", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--task":
+        run_task(Path(sys.argv[2]))
+    else:
+        main()
