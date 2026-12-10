@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- q1400 pilot result (seed 20270905, Kaggle): pilot rules failed on both bridges (HellBridge recall at FPR <= 5% drops by more than 0.05; Z24 AUROC 0.20-0.30 with fixed upper tail). Entry added to `NEGATIVE_RESULTS.md` (EN and VI); no confirmation run, no further selection. The earlier Z24 `clmm_paper` 0.696 equals 1 - 0.304, i.e. the label-flipped score.
+
 - Pre-register protocol q1410 (EN and VI): Z24 evaluation with fixed score direction and an explicit healthy-state shift. Stage A re-reads saved scores (fixed vs label-chosen sign, state-shift AUROC, per damage state); Stage B uses a within-state time-block split with ten new seeds. Motivated by `scripts/z24_energy_direction_probe.py`: all 12 healthy val/test records have energy far above the fit distribution, so the label-chosen sign gives energy AUROC 0.856 against 0.144 fixed. Protocol and probe only; no scores or code for Stage B yet.
 
 - Pre-register protocol q1400 (EN and VI): one healthy-only CLMM-Net score head S_w = Z_w + w|Z_E| for Z24 and HellBridge, upper-tail/two-sided directions fixed a priori (no damage label orients any score), w chosen by healthy-session shift on healthy validation windows only, pilot acceptance rules fixed before the run. Add `scripts/run_clmm_two_tail_head.py` (builds on the batch-60 shared runners imported from the Codex commit 270b150) and `experiments/kaggle_clmm_two_tail_head_1seed.py`. Synthetic checks of selection (test rows ignored) and judgement pass; the one-seed Kaggle run is pending.
