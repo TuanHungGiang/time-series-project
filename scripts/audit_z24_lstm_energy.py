@@ -14,6 +14,7 @@ from sklearn.metrics import roc_auc_score
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from clmm_timesnet.data.hellbridge import Normalizer
+from clmm_timesnet.mask_pair_block import cases
 from clmm_timesnet.data.z24 import load_manifest, split_training_windows, stable_sensor_map
 from clmm_timesnet.metrics import recall_at_fpr
 from clmm_timesnet.timesnet_native_1024 import load_z24, subset
@@ -160,8 +161,14 @@ def energy_scores(manifest, paired):
             raise ValueError(f"Raw manifest disagrees with saved record {row.record_id}")
         full = cache[row.record_id]
         kept = np.array([int(i) for i in row.kept_indices.split()], dtype=int)
-        if len(np.unique(kept)) != row.channels or len(kept) < 1 or kept.min() < 0 or kept.max() >= full.shape[1]:
-            raise ValueError(f"Invalid saved mask for {row.record_id}")
+        # In the native score exporter, channels is the size of the boolean mask,
+        # i.e. all inputs. Only kept_indices encodes the surviving sensors.
+        expected = next(mask for condition, rep, mask in cases(full.shape[1], row.record_id, (row.replicate,))
+                        if condition == row.condition and rep == row.replicate)
+        if row.channels != full.shape[1] or not np.array_equal(kept, np.flatnonzero(expected)):
+            raise ValueError(f"Invalid saved mask for {row.record_id}/{row.condition}/{row.replicate}: "
+                             f"channels={row.channels}, kept={kept.tolist()}, "
+                             f"expected={np.flatnonzero(expected).tolist()}")
         sums = full[:, kept].sum(axis=1)
         values.append((direction * record_energy(sums, len(kept), row.group),
                        direction * record_energy(sums, full.shape[1], row.group)))
@@ -208,18 +215,30 @@ def diagnose(frame, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("z24-root", "old-run", "new-run", "output-dir"):
+    for name in ("z24-root", "output-dir"):
         parser.add_argument("--" + name, type=Path, required=True)
+    for name in ("old-run", "new-run", "regenerated-run"):
+        parser.add_argument("--" + name, type=Path)
     args = parser.parse_args()
-    old, ma = read_run(args.old_run, OLD, ("scores.csv.gz",))
-    new, mb = read_run(args.new_run, NEW, ("scores.csv.gz", "z24_record_scores.csv.gz"))
+    if args.regenerated_run is not None:
+        if args.old_run is not None or args.new_run is not None:
+            parser.error("Use either --regenerated-run or both archived run arguments")
+        old, ma = read_run(args.regenerated_run, OLD, ("regenerated_lstm_scores.csv.gz",))
+        new, mb = old, ma
+    elif args.old_run is not None and args.new_run is not None:
+        old, ma = read_run(args.old_run, OLD, ("scores.csv.gz",))
+        new, mb = read_run(args.new_run, NEW, ("scores.csv.gz", "z24_record_scores.csv.gz"))
+    else:
+        parser.error("Provide --regenerated-run or both --old-run and --new-run")
+
     paired = pair_test(old, new, ma, mb)
-    # Check identifier coverage and score polarity against the archived 1-seed baseline.
-    for loss, expected in zip(RATES, (.865079, .882540), strict=True):
-        raw = paired.loc[paired.condition.eq(loss)]
-        auc = np.mean([roc_auc_score(g.label, g[OLD]) for _, g in raw.groupby("replicate")])
-        if abs(auc - expected) > 1e-5:
-            raise ValueError(f"Old LSTM-AE does not reproduce archived seed 20270905 AUROC at {loss}: {auc:.6f}")
+    if args.regenerated_run is None:
+        # Check identifier coverage and score polarity against the archived 1-seed baseline.
+        for loss, expected in zip(RATES, (.865079, .882540), strict=True):
+            raw = paired.loc[paired.condition.eq(loss)]
+            auc = np.mean([roc_auc_score(g.label, g[OLD]) for _, g in raw.groupby("replicate")])
+            if abs(auc - expected) > 1e-5:
+                raise ValueError(f"Old LSTM-AE does not reproduce archived seed 20270905 AUROC at {loss}: {auc:.6f}")
     manifest = load_manifest(args.z24_root).assign(record_id=lambda data: data.record_id.astype(str))
     scored, direction = energy_scores(manifest, paired)
     diagnose(scored, args.output_dir)
