@@ -82,13 +82,7 @@ def report(scored, out):
      .to_csv(out / "ranking_pairs_mean.csv", index=False))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--z24-root", required=True, type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
-    cli = parser.parse_args()
-    manifest = energy.load_manifest(cli.z24_root).assign(record_id=lambda data: data.record_id.astype(str))
-    out = cli.output_dir
+def load_or_fit_clmm(z24_root, out):
     out.mkdir(parents=True, exist_ok=True)
     scores_path = out / "clmm_record_scores.csv.gz"
     masks_path = out / "masks.csv"
@@ -101,7 +95,7 @@ def main():
             raise RuntimeError("Enable Kaggle GPU.")
         torch.set_num_threads(2)
         args = argparse.Namespace(
-            z24_root=cli.z24_root, seed=archive.SEED, epochs=5, adapter_epochs=8, batch_size=8,
+            z24_root=z24_root, seed=archive.SEED, epochs=5, adapter_epochs=8, batch_size=8,
             z24_windows=8, strength=.50, gain_weight=.25, replicates=archive.MASKS,
             layer_probe=False, segment_consensus=False, residual_whitening=True,
             train_log=[], reference_log=[],
@@ -116,6 +110,17 @@ def main():
         masks.to_csv(masks_path, index=False)
         pd.DataFrame(args.train_log).to_csv(out / "adapter_losses.csv", index=False)
         (out / "fit_groups.json").write_text(json.dumps(fits, indent=2), encoding="utf-8")
+    return scores, masks
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--z24-root", required=True, type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    cli = parser.parse_args()
+    manifest = energy.load_manifest(cli.z24_root).assign(record_id=lambda data: data.record_id.astype(str))
+    out = cli.output_dir
+    scores, masks = load_or_fit_clmm(cli.z24_root, out)
     paired = paired_test(scores, masks)
     scored, sign = energy.energy_scores(manifest, paired)
     if not np.isfinite(scored[[CLMM, *energy.ENERGY]]).all().all():
