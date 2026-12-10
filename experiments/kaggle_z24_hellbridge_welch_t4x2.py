@@ -25,6 +25,7 @@ RESUME_COMPATIBLE_HASHES = {
     "048e90eab0aecfbf15771293e9967642229a87248a30354d94186edcc1ea8cf4",
     "599a8b41b7770da0874d2d74ad8c1fb0837dd08f3313d6cd35fa30c8a6798a29",
     "e7494f7fa7bf71db8c0ddb328dd847d8177f31fa247bec7ff1dd3460bedc6512",
+    "180a701642b00a226f6e10732419ab75b274cfef9e62fdec7f912fcf9e16c96e",
 }
 SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
          20271109, 20271123, 20271207, 20271219, 20280103)
@@ -43,9 +44,10 @@ MODELS = {
     "signed_peak_shift": "Signed peak shift (no network)",
     "clmm_band_shift": "CLMM-Net + Band Local Scan and shift",
     "clmm_fused": "CLMM-Net + bounded band and shift",
+    "clmm_fused_stable": "CLMM-Net fused + stability and consensus",
 }
 NATIVE, CLMM = "timesnet_native", "clmm_local_scan"
-NEW_HEADS = ("clmm_band_scan", "signed_peak_shift", "clmm_band_shift", "clmm_fused")
+NEW_HEADS = ("clmm_band_scan", "signed_peak_shift", "clmm_band_shift", "clmm_fused", "clmm_fused_stable")
 GPU_TRAINERS = ("scatterad", NATIVE, "tranad", "moderntcn", "cnn_ae_1d")
 WELCH_LENGTH, OVERLAP, PSD_POINTS, FLOOR = 256, 128, 128, 1e-15
 SPECTRA = ("log_welch", "centered", "contrast", "modal")
@@ -396,7 +398,7 @@ def run_job(args, out, data, seed, model, source, device):
         scorer = obs.StudyTimesNet(block)
         if args.band_head:
             import numpy as np
-            from clmm_modal_band_head import FUSION_GATE, FUSION_LIMIT, ModalBandScorer
+            from clmm_modal_band_head import CONSENSUS_MIN_SHIFT, FUSION_GATE, FUSION_LIMIT, ModalBandScorer
 
             path = input_folder(out, data.name, data.group) / "log_welch.npy"
             log_power = np.load(path, mmap_mode="r", allow_pickle=False)
@@ -407,7 +409,13 @@ def run_job(args, out, data, seed, model, source, device):
                                      data.fs, WELCH_LENGTH)
             write_json(folder / "bands.json", dict(anchors_hz=scorer.anchors.tolist(),
                                                   bin_indices=[band.tolist() for band in scorer.bands],
-                                                  fusion_gate=FUSION_GATE, fusion_limit=FUSION_LIMIT))
+                                                  fusion_gate=FUSION_GATE, fusion_limit=FUSION_LIMIT,
+                                                  consensus_min_shift=CONSENSUS_MIN_SHIFT,
+                                                  stability_by_mask=[
+                                                      dict(condition=condition, replicate=replicate,
+                                                           stability=scorer.matched_reference(keep)[-2].tolist())
+                                                      for condition, replicate, keep in data.plan
+                                                  ]))
     elif model in obs.RECONSTRUCTION:
         scorer = obs.PairedReconstruction(block, model)
         scorer.scorer.batch = args.eval_batch
@@ -736,7 +744,7 @@ def main():
         config["modal"] = dict(band_hz=MODAL_BAND, peaks=MODAL_PEAKS, width_hz=MODAL_WIDTH_HZ,
                               weight_floor=MODAL_FLOOR, bin_shrinkage=BIN_SHRINKAGE)
     if args.band_head:
-        config["clmm_score"] = "band_local_scan_and_signed_shift_fusion_v2"
+        config["clmm_score"] = "band_local_scan_and_signed_shift_fusion_stable_v3"
     if args.trainer_set != "all":
         config["trainer_set"] = args.trainer_set
     config = json.loads(json.dumps(config))
