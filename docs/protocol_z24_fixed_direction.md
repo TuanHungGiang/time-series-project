@@ -24,7 +24,7 @@ Reading rules, fixed here: a legacy AUROC above 0.5 with a fixed-direction AUROC
 
 ## Stage B: split without state shift (new training and scoring)
 
-For each acquisition group, the 60 windows of each healthy training record are used in time blocks: windows 1-36 fit, 38-45 reference, 47-52 calibration, 54-60 within-state test (windows 37, 46 and 53 are dropped as gaps). Damaged and cross-state healthy records are unchanged. Records are scored by the median over windows, as before.
+For each acquisition group, the 63 windows of 1,024 samples of each healthy training record (65,530 samples) are used in time blocks: windows 1-36 fit, 38-45 reference, 47-52 calibration, 54-63 within-state test (windows 37, 46 and 53 are dropped as gaps). Fit and reference are subsampled evenly to 8 windows each, as in the shared runner (`Z24_WINDOWS = 8`). Damaged and cross-state healthy records are unchanged. Records are scored by the median over windows, as before.
 
 Evaluation sets:
 - H_within: the within-state test windows (no state shift; optimistic because the session is the same, and said so).
