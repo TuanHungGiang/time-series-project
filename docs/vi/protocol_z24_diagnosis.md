@@ -58,3 +58,13 @@ Tác giả chọn sau khi đọc D1-D5 trên phần phát triển (một seed, n
 - **Lý do từ D1-D5 (phần phát triển, 1 seed).** TimesNet trên R2 đạt AUROC 0,918 trong khi tách setup khoẻ 8 khỏi các setup hiệu chuẩn chỉ 0,39, trường hợp sạch nhất. Với PCA-SPE và ModernTCN, độ tách khoẻ-khoẻ là 0,64-0,68 ở R1-R2, nên một phần mức tăng có thể là tách setup. R3 không vượt R2. Không có dải tham chiếu hay kênh đơn nào mang tín hiệu (D5), trừ một kênh (chỉ số 3) mà bỏ đi làm AUROC của PCA-SPE giảm 0,10.
 - **Giới hạn nêu trước.** BA của TimesNet trên R2 là 0,605 (recall 0,26 ở ngưỡng hiệu chuẩn) so với AUROC 0,918, nên điều kiện BA tăng 0,03 có thể không đạt dù AUROC tăng; kết quả đó sẽ được báo nguyên như vậy. TranAD và ScatterAD dưới mức ngẫu nhiên trên đầu vào phổ nên không dùng làm tham chiếu. Phần xác nhận chưa được chấm.
 - **Thứ tự.** Commit code của thay đổi trước; sau đó mới dùng `--confirm` (và chỉ cho so sánh CLMM-Net).
+
+
+## Bổ sung 3 (trước khi chấm phần xác nhận): tắt khối khuếch đại phổ ở cả hai nhánh
+
+Bổ sung 2 không chạy được như đã viết: khối khuếch đại phổ của CLMM-Net (`hellbridge_spectral_kaggle.py`) tính phổ Welch với đoạn 512 mẫu của chuỗi thời gian, mà đầu vào R2 chỉ khoảng 85 bin nên không có chuỗi đó (và phổ của một phổ không có nghĩa vật lý). Quyết định của tác giả: tắt thống kê đó ở **cả hai** nhánh (R0 và R2) rồi so sánh.
+
+- Cài đặt: `z24_transfer.disable_spectral_gain()` thay thống kê bằng số 0. Với đủ kênh, không điểm nào được báo cáo dùng nó (các cột `spectral`, `observed_spectrum`, `clmm_spectral` có dùng và không được báo cáo). Kiểm tra tổng hợp ở 1.024 mẫu xác nhận điểm native, paper và Local Scan không đổi khi thay.
+- Hệ quả cần nêu trong bài: với đủ kênh, bộ điều hợp không hoạt động nên tái dựng giống nhau có hay không có nó, và điểm paper bằng điểm TimesNet native (đã kiểm tra trong smoke test). Vì vậy CLMM-Net với đủ kênh chỉ khác backbone TimesNet ở khối Local Scan. So sánh của Bổ sung 2 thực chất là so TimesNet cộng Local Scan trên R2 với cùng thứ đó trên R0.
+- Điểm báo cáo mỗi nhánh: TimesNet native, paper và Local Scan (CLMM-Net, điểm của quy tắc chấp nhận). Mọi thứ khác của Bổ sung 2 giữ nguyên, gồm quy tắc chấp nhận, mười seed ghép cặp và phần xác nhận (chấm bằng `--confirm` sau commit này).
+- Không khẳng định: kết quả này chuyển sang trường hợp mất cảm biến hay sang CLMM-Net đầy đủ với khối khuếch đại.

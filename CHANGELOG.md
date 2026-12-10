@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `z24_transfer.py` (q1390 Amendment 2-3): CLMM-Net with Local Scan on R0 vs R2 input, ten paired seeds, spectral gain statistic switched off in both arms, acceptance rule in `decide`; Kaggle launcher `experiments/kaggle_z24_transfer.py`. Not yet run on real Z24.
+
 - q1390 Amendment 2: the named transfer is CLMM-Net with the R2 input (centred log-Welch + VMD), compared with the unchanged time-domain CLMM-Net over ten paired seeds on the confirmation part; recorded D1-D5 findings from the first Kaggle run (1 seed, development part). Confirmation part not scored.
 
 - Add `z24_diagnosis.py` for q1390: rungs R0-R3 (time, uncentred log-Welch + VMD, centred, + power shares), D1-D5 on the development part, `--confirm` off by default, `--smoke-test`. Amendment 1 to the q1390 protocol corrects the window definition (1,024 samples) and fixes the spectral parameters. Not yet run on real Z24.

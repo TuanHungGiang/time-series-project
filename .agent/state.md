@@ -145,3 +145,5 @@ Q1390 protocol (docs/protocol_z24_diagnosis.md, EN and VI) is pre-registered: Z2
 - q1390: protocol amended (Amendment 1) and `z24_diagnosis.py` written, smoke test passes; no real-data run yet (the user stopped the local PCA run). Next: run D1-D5 on the development part (Kaggle or local PCA-only), then name the transfer change as Amendment 2.
 
 - q1390 first Kaggle run done (1 seed, dev part): R2 lifts PCA/TimesNet/ModernTCN AUROC to 0.90-0.95; TimesNet R2 healthy separation 0.39; TranAD/ScatterAD below chance on spectral inputs. Amendment 2 fixes the transfer (CLMM-Net with R2 input). Next: write the transfer code (seq_len = bins), commit, then run `--confirm` for the CLMM-Net comparison only.
+
+- q1390 transfer code written (`z24_transfer.py`, Amendment 3: spectral gain switched off in both arms; with complete input CLMM-Net = TimesNet backbone + Local Scan, adapter inactive). Next: Kaggle run of `experiments/kaggle_z24_transfer.py` (10 seeds, confirmation part), then `decide`.

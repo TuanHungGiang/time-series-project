@@ -58,3 +58,13 @@ Chosen by the author after reading D1-D5 on the development part (one seed, so t
 - **Reasons from D1-D5 (development part, 1 seed).** TimesNet on R2 reaches AUROC 0.918 while separating healthy setup 8 from the calibration setups at 0.39, the cleanest case. For PCA-SPE and ModernTCN the healthy separation is 0.64-0.68 on R1-R2, so part of their gain may be setup separation. R3 did not exceed R2. No single reference band or channel carries the signal (D5), apart from one channel (index 3) whose removal lowers PCA-SPE AUROC by 0.10.
 - **Limits stated in advance.** Balanced accuracy of TimesNet on R2 was 0.605 (recall 0.26 at the calibration threshold), against AUROC 0.918, so the 0.03 balanced-accuracy condition may fail even if AUROC improves; that outcome is reported as it is. TranAD and ScatterAD were below chance on spectral inputs and are not used as references. The confirmation part has not been scored.
 - **Order.** The transfer code is committed first; only then is `--confirm` used (and for the CLMM-Net comparison only).
+
+
+## Amendment 3 (before the confirmation part is scored): the spectral gain block is switched off in both arms
+
+Amendment 2 could not be run as written: the spectral gain block of CLMM-Net (`hellbridge_spectral_kaggle.py`) computes a Welch spectrum with 512-sample segments of the time series, which does not exist for an R2 input of about 85 bins (and a spectrum of a spectrum has no physical meaning). Decision of the author: switch that statistic off in **both** arms (R0 and R2) and compare the two.
+
+- Implementation: `z24_transfer.disable_spectral_gain()` replaces the statistic by zeros. With complete input none of the reported scores uses it (the `spectral`, `observed_spectrum` and `clmm_spectral` columns do, and are not reported). The smoke test checks at 1,024 samples that the native, paper and Local Scan scores are unchanged by the replacement.
+- Consequence to be stated in the paper: with complete input the adapter is inactive, so the reconstruction is the same with and without it, and the paper score equals the native TimesNet score (checked in the smoke test). CLMM-Net with complete input therefore differs from the TimesNet backbone only through the Local Scan block. The comparison of Amendment 2 is thus a comparison of TimesNet plus Local Scan on R2 against the same on R0.
+- Reported scores per arm: native TimesNet, paper and Local Scan (CLMM-Net, the score of the acceptance rule). Everything else of Amendment 2 is unchanged, including the acceptance rule, the ten paired seeds and the confirmation part (scored with `--confirm` after this commit).
+- Not claimed: that the result transfers to sensor loss or to the full CLMM-Net with its gain head.
