@@ -13,7 +13,7 @@ from IPython.display import FileLink, display
 
 WORK = Path("/kaggle/working")
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
-COMMIT = "FILL_AFTER_PUSH"
+COMMIT = "f48e50487d52cfaf29c7ef309352ceab808e6f39"
 BASELINES = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
 Z24 = Path("/kaggle/input/datasets/giangtunhng/z24-v2/kaggle_z24_split")
 SEEDS = (20270906,)
