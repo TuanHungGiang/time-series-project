@@ -8,7 +8,7 @@ On Z24 under the EADP data partition, time-domain baselines score AUROC 0.67-0.7
 
 ## Data (the partition of the EADP preprint, used here as a data split with citation)
 
-Five reference channels R1V, R2V, R2L, R2T, R3V at 100 Hz, 60-second windows. Intact campaign 01: setups 1-4 fit (120 windows), setup 5 checkpoint (30), setups 6-7 threshold calibration (60), setups 8-9 healthy test (60). Damaged windows from campaigns 03-07 and 09-17; campaigns 02 and 08 are reported separately and excluded from binary metrics. Thresholds: 95th percentile of the calibration scores. (To be checked against `eadp_split.py` before any code is written; a mismatch is recorded as an amendment.)
+Five reference channels R1V, R2V, R2L, R2T, R3V at 100 Hz, ambient (AVT) records only. A window is 1,024 samples (about 10.2 s); the first 60 non-overlapping windows of each record are used. Intact campaign 01 by setup: setups 1-4 fit, setup 5 checkpoint, setups 6-7 threshold calibration, setups 8-9 healthy test. Damaged windows from campaigns 03-07 and 09-17 (all setups); campaign 08 is reported separately and excluded from binary metrics (campaign 02 is not in the partition of `eadp_split.py`). Threshold: 95th percentile (`higher` interpolation) of the calibration scores. This section was checked against `eadp_split.py` (Amendment 1 below).
 
 **Development and confirmation parts, fixed here.**
 - Development: damaged campaigns 03, 05, 07, 09, 11, 13, 15, 17 and healthy test setup 8.
@@ -33,10 +33,18 @@ Spectral parameters follow Table 1 of the preprint (K = 120 bins on 2-35 Hz, fiv
 
 ## Transfer to CLMM-Net (one change, named before the confirmation part is scored)
 
-After D1-D5, the author names one change to the time-domain CLMM-Net pipeline that follows from the diagnosis (a pre-processing or an input channel that carries what the best rung carries). It is committed as Amendment 1 to this protocol with its exact definition before the confirmation part is scored.
+After D1-D5, the author names one change to the time-domain CLMM-Net pipeline that follows from the diagnosis (a pre-processing or an input channel that carries what the best rung carries). It is committed as Amendment 2 to this protocol with its exact definition before the confirmation part is scored.
 
 Acceptance rule, fixed here: on the confirmation part, over ten paired seeds, the changed CLMM-Net must beat the unchanged CLMM-Net by at least 0.03 mean AUROC and 0.03 mean balanced accuracy, with the AUROC higher in at least 8 of 10 seeds. Otherwise it is not adopted and the result goes to NEGATIVE_RESULTS.md (EN and VI).
 
 ## Reporting
 
 All rungs, detectors and parts are reported, including those that do not support the transfer. A configuration is not dropped after its result is seen. Z24 has five channels, so conclusions about spatial relations among many sensors are out of scope.
+
+## Amendment 1 (before any run): partition checked against `eadp_split.py`, implementation
+
+- The earlier text said "60-second windows" and counts of 120/30/60/60. The code uses 1,024-sample windows (about 10.2 s), 60 per record, split by setup; counts follow from the number of records. The partition roles (setups 1-4 fit, 5 checkpoint, 6-7 calibration, 8-9 test) match the code. The development part uses healthy test setup 8, the confirmation part setup 9.
+- Spectral input: Welch with 256 samples per segment and 50% overlap, bins 2-35 Hz; the five reference bands are the five most prominent peaks of the healthy mean log spectrum, each with half width 0.3 Hz. These values are fixed here.
+- VMD is implemented in `z24_diagnosis.py` (two modes, alpha 150, first mode at zero frequency, no dual ascent), applied along the windows of each record. Rung R3 follows the power-share insertion of the preprint; it is a diagnostic reference, not a baseline.
+- Detectors for D1 are the seven baselines of `baselines_eadp.py` at the official-recipe budget there (50 epochs, patience 10, batch 32), 10 seeds, PCA-SPE once. A detector that cannot take a rung's input shape is reported as failed, not dropped.
+- Not yet verified: that the implementation reproduces the preprint numbers. The first run reports D1-D5 on the development part only; `--confirm` is off by default.

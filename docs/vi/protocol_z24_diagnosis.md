@@ -8,7 +8,7 @@ Trên Z24 theo cách chia dữ liệu của EADP, baseline đầu vào thời gi
 
 ## Dữ liệu (cách chia của bản preprint EADP, dùng như một cách chia dữ liệu và có trích dẫn)
 
-Năm kênh tham chiếu R1V, R2V, R2L, R2T, R3V ở 100 Hz, cửa sổ 60 giây. Chiến dịch khoẻ 01: setup 1-4 để fit (120 cửa sổ), setup 5 checkpoint (30), setup 6-7 hiệu chuẩn ngưỡng (60), setup 8-9 test khoẻ (60). Cửa sổ hư hỏng lấy từ chiến dịch 03-07 và 09-17; chiến dịch 02 và 08 báo riêng và không tính vào chỉ số nhị phân. Ngưỡng: phân vị 95 của điểm hiệu chuẩn. (Cần đối chiếu với `eadp_split.py` trước khi viết code; nếu lệch thì ghi thành bổ sung.)
+Năm kênh tham chiếu R1V, R2V, R2L, R2T, R3V ở 100 Hz, chỉ bản ghi môi trường (AVT). Một cửa sổ là 1.024 mẫu (khoảng 10,2 s); dùng 60 cửa sổ không chồng đầu tiên của mỗi bản ghi. Chiến dịch khoẻ 01 theo setup: setup 1-4 fit, setup 5 checkpoint, setup 6-7 hiệu chuẩn ngưỡng, setup 8-9 test khoẻ. Cửa sổ hư hỏng từ chiến dịch 03-07 và 09-17 (mọi setup); chiến dịch 08 báo riêng và không tính vào chỉ số nhị phân (chiến dịch 02 không nằm trong cách chia của `eadp_split.py`). Ngưỡng: phân vị 95 (nội suy `higher`) của điểm hiệu chuẩn. Phần này đã đối chiếu với `eadp_split.py` (Bổ sung 1 bên dưới).
 
 **Phần phát triển và phần xác nhận, chốt tại đây.**
 - Phát triển: chiến dịch hư hỏng 03, 05, 07, 09, 11, 13, 15, 17 và setup test khoẻ 8.
@@ -33,10 +33,18 @@ Tham số phổ theo Bảng 1 của preprint (K = 120 bin trên 2-35 Hz, năm đ
 
 ## Chuyển sang CLMM-Net (một thay đổi, đặt tên trước khi chấm phần xác nhận)
 
-Sau D1-D5, tác giả đặt tên một thay đổi cho pipeline CLMM-Net miền thời gian xuất phát từ chẩn đoán (một bước tiền xử lý hoặc một kênh đầu vào mang thứ mà bậc tốt nhất mang). Thay đổi này được commit làm Bổ sung 1 của protocol, kèm định nghĩa chính xác, trước khi chấm phần xác nhận.
+Sau D1-D5, tác giả đặt tên một thay đổi cho pipeline CLMM-Net miền thời gian xuất phát từ chẩn đoán (một bước tiền xử lý hoặc một kênh đầu vào mang thứ mà bậc tốt nhất mang). Thay đổi này được commit làm Bổ sung 2 của protocol, kèm định nghĩa chính xác, trước khi chấm phần xác nhận.
 
 Quy tắc chấp nhận, chốt tại đây: trên phần xác nhận, qua mười seed ghép cặp, CLMM-Net đã thay đổi phải hơn CLMM-Net gốc ít nhất 0,03 AUROC trung bình và 0,03 balanced accuracy trung bình, với AUROC cao hơn ở ít nhất 8 trên 10 seed. Nếu không thì không chấp nhận và kết quả được ghi vào NEGATIVE_RESULTS.md (EN và VI).
 
 ## Báo cáo
 
 Báo tất cả các bậc, detector và phần dữ liệu, kể cả những kết quả không ủng hộ việc chuyển giao. Không bỏ cấu hình nào sau khi thấy kết quả. Z24 chỉ có năm kênh nên các kết luận về quan hệ không gian giữa nhiều cảm biến nằm ngoài phạm vi.
+
+## Bổ sung 1 (trước khi chạy): đối chiếu cách chia với `eadp_split.py`, và cách cài đặt
+
+- Văn bản trước ghi "cửa sổ 60 giây" và số lượng 120/30/60/60. Code dùng cửa sổ 1.024 mẫu (khoảng 10,2 s), 60 cửa sổ mỗi bản ghi, chia theo setup; số lượng suy ra từ số bản ghi. Vai trò các phần (setup 1-4 fit, 5 checkpoint, 6-7 hiệu chuẩn, 8-9 test) khớp với code. Phần phát triển dùng setup khoẻ 8, phần xác nhận dùng setup 9.
+- Đầu vào phổ: Welch 256 mẫu mỗi đoạn, chồng 50%, dải 2-35 Hz; năm dải tham chiếu là năm đỉnh nổi bật nhất của phổ log trung bình của dữ liệu khoẻ, mỗi dải nửa rộng 0,3 Hz. Các giá trị này được cố định tại đây.
+- VMD cài trong `z24_diagnosis.py` (hai mode, alpha 150, mode đầu ở tần số 0, không có dual ascent), áp dụng dọc các cửa sổ của từng bản ghi. Mức R3 theo cách chèn tỉ lệ công suất của preprint; nó là tham chiếu chẩn đoán, không phải baseline.
+- Bộ phát hiện cho D1 là bảy baseline của `baselines_eadp.py` với ngân sách ở đó (50 epoch, patience 10, batch 32), 10 seed, PCA-SPE chạy một lần. Bộ phát hiện không nhận được dạng đầu vào của một mức thì được báo là lỗi, không bị bỏ.
+- Chưa kiểm chứng: cài đặt có tái tạo được số của preprint hay không. Lần chạy đầu chỉ báo D1-D5 trên phần phát triển; `--confirm` tắt theo mặc định.

@@ -141,3 +141,5 @@ Q1380 Amendment 1 fixes confound controls (recording-identity test, fixed contro
 By author decision, S2, S3, energy-only, random and Relative Energy are removed from the q1370 and q1380 protocols; `--views` is off by default and the launchers omit Relative Energy.
 
 Q1390 protocol (docs/protocol_z24_diagnosis.md, EN and VI) is pre-registered: Z24 only, development and confirmation campaigns, rungs R0-R3, diagnostics D1-D5 and one named transfer to CLMM-Net with a fixed rule. The partition must be checked against eadp_split.py before code is written. No code or results yet.
+
+- q1390: protocol amended (Amendment 1) and `z24_diagnosis.py` written, smoke test passes; no real-data run yet (the user stopped the local PCA run). Next: run D1-D5 on the development part (Kaggle or local PCA-only), then name the transfer change as Amendment 2.
