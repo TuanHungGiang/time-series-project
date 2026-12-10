@@ -9,13 +9,15 @@ BAND_SCAN = "clmm_band_scan"
 PEAK_SHIFT = "signed_peak_shift"
 BAND_SHIFT = "clmm_band_shift"
 FUSED = "clmm_fused"
-HEAD_COLUMNS = (BAND_SCAN, PEAK_SHIFT, BAND_SHIFT, FUSED)
+FUSED_STABLE = "clmm_fused_stable"
+HEAD_COLUMNS = (BAND_SCAN, PEAK_SHIFT, BAND_SHIFT, FUSED, FUSED_STABLE)
 SEARCH_HZ = (2.0, 35.0)
 PEAKS = 4
 HALF_WIDTH_HZ = 1.5
 TOP_FRACTION = 0.25
 FUSION_LIMIT = 0.25
 FUSION_GATE = 1.0
+CONSENSUS_MIN_SHIFT = 0.5
 
 
 def location_scale(values, floor):
@@ -113,10 +115,24 @@ class ModalBandScorer:
         return residual, movement
 
     @staticmethod
-    def scan_features(residual, movement, patch_center, patch_scale, shift_center, shift_scale):
+    def standardized_patches(residual, movement, patch_center, patch_scale, shift_center, shift_scale):
         patch = np.abs((residual - patch_center) / patch_scale)
         shift = np.maximum((movement - shift_center) / shift_scale, 0)
+        return patch, shift
+
+    @classmethod
+    def scan_features(cls, residual, movement, *group_stats):
+        patch, shift = cls.standardized_patches(residual, movement, *group_stats)
         return np.column_stack((mean_top(patch), mean_top(shift), mean_top(np.hypot(patch, shift) / np.sqrt(2.0))))
+
+    @classmethod
+    def stable_scan(cls, residual, movement, frequency, weights, stats, group_stats, stability):
+        patch, shift = cls.standardized_patches(residual, movement, *group_stats)
+        _, _, frequency_center, frequency_scale = stats
+        vote = (frequency_center - frequency) / frequency_scale >= CONSENSUS_MIN_SHIFT
+        consensus = np.einsum("ncb,gc->ngb", vote.astype(np.float64), weights)
+        weighted_shift = shift * stability * consensus
+        return mean_top(np.hypot(patch, weighted_shift) / np.sqrt(2.0))
 
     def matched_reference(self, kept):
         key = tuple(kept)
@@ -129,18 +145,26 @@ class ModalBandScorer:
             ref_patch, ref_shift = self.group_features(residual, frequency, weights, stats)
             group_stats = (*location_scale(ref_patch, 0.5), *location_scale(ref_shift, 0.5))
             reference = self.scan_features(ref_patch, ref_shift, *group_stats)
+            jitter = 1.4826 * np.median(np.abs(frequency - stats[2]), axis=0)
+            stability = half_bin / (half_bin + np.median(jitter, axis=0))
+            stable_reference = self.stable_scan(ref_patch, ref_shift, frequency, weights, stats, group_stats, stability)
             old_reference = self.old.scores(self.ref_x, kept)[:, self.old_index]
             _, old_scale = location_scale(old_reference, 0.1)
-            self.ref_by_mask[key] = (weights, stats, group_stats, location_scale(reference, 0.1), old_scale)
+            self.ref_by_mask[key] = (weights, stats, group_stats, location_scale(reference, 0.1), old_scale,
+                                     stability, location_scale(stable_reference, 0.1))
         return self.ref_by_mask[key]
 
     def scores(self, data, log_power, kept):
         reference = self.old.scores(data, kept)
-        weights, stats, group_stats, (center, scale), old_scale = self.matched_reference(kept)
+        weights, stats, group_stats, (center, scale), old_scale, stability, (stable_center, stable_scale) = (
+            self.matched_reference(kept)
+        )
         residual = self.residual_levels(data, kept)
         frequency = self.centroids(log_power, kept)
         residual, movement = self.group_features(residual, frequency, weights, stats)
         scores = (self.scan_features(residual, movement, *group_stats) - center) / scale
-        evidence = np.maximum(scores[:, HEAD_COLUMNS.index(BAND_SHIFT)] - FUSION_GATE, 0.0)
-        fused = reference[:, self.old_index] + FUSION_LIMIT * old_scale * np.tanh(evidence)
+        stable = self.stable_scan(residual, movement, frequency, weights, stats, group_stats, stability)
+        normalized = np.column_stack((scores[:, HEAD_COLUMNS.index(BAND_SHIFT)], (stable - stable_center) / stable_scale))
+        evidence = np.maximum(normalized - FUSION_GATE, 0.0)
+        fused = reference[:, self.old_index, None] + FUSION_LIMIT * old_scale * np.tanh(evidence)
         return np.column_stack((reference, scores, fused))
