@@ -47,6 +47,7 @@ MODELS = {
     "clmm_fused_stable": "CLMM-Net fused + stability and consensus",
 }
 NATIVE, CLMM = "timesnet_native", "clmm_local_scan"
+PROPOSED = "clmm_fused_stable"
 NEW_HEADS = ("clmm_band_scan", "signed_peak_shift", "clmm_band_shift", "clmm_fused", "clmm_fused_stable")
 GPU_TRAINERS = ("scatterad", NATIVE, "tranad", "moderntcn", "cnn_ae_1d")
 WELCH_LENGTH, OVERLAP, PSD_POINTS, FLOOR = 256, 128, 128, 1e-15
@@ -309,7 +310,7 @@ def evaluation_input(scorer, data, indices, log_power):
     return scorer.prepare(*inputs)
 
 
-def evaluate(scorer, data, seed, folder, log_power=None):
+def evaluate(scorer, data, seed, folder, log_power=None, *, proposed_only=False):
     import numpy as np
     import pandas as pd
     from sklearn.metrics import roc_auc_score
@@ -323,7 +324,7 @@ def evaluate(scorer, data, seed, folder, log_power=None):
     states = [(name, np.asarray(idx)) for name, idx in test.groupby("state").indices.items()]
     rows, state_rows, scores = [], [], []
     columns = list(scorer.columns)
-    methods = [(i, name) for i, name in enumerate(columns) if name in MODELS]
+    methods = [(i, name) for i, name in enumerate(columns) if name in MODELS and (not proposed_only or name == PROPOSED)]
     for condition, replicate, keep in data.masks():
         calibration = scorer.scores(*val_args, kept=keep)
         measured = scorer.scores(*test_args, kept=keep)
@@ -355,11 +356,11 @@ def evaluate(scorer, data, seed, folder, log_power=None):
     (folder / "metrics.tmp").replace(folder / "metrics.csv")
 
 
-def score_z24(scorer, data, folder, log_power=None):
+def score_z24(scorer, data, folder, log_power=None, *, proposed_only=False):
     import numpy as np
     import pandas as pd
 
-    methods = [(i, name) for i, name in enumerate(scorer.columns) if name in MODELS]
+    methods = [(i, name) for i, name in enumerate(scorer.columns) if name in MODELS and (not proposed_only or name == PROPOSED)]
     scores = []
     for role in ("val", "test"):
         indices = data.part(role)
@@ -429,10 +430,11 @@ def run_job(args, out, data, seed, model, source, device):
             obs.save_weights(block, model, data, seed, folder)
         finally:
             obs.LENGTH = old_length
+    proposed_only = args.trainer_set == "proposed"
     if data.name == "Z24":
-        score_z24(scorer, data, folder, log_power)
+        score_z24(scorer, data, folder, log_power, proposed_only=proposed_only)
     else:
-        evaluate(scorer, data, seed, folder, log_power)
+        evaluate(scorer, data, seed, folder, log_power, proposed_only=proposed_only)
     write_json(folder / "complete.json", dict(dataset=data.name, group=data.group, seed=seed, trainer=model))
     print(f"DONE {device} {data.name}/{data.group} {model} seed={seed} seconds={perf_counter() - start:.1f}", flush=True)
 
@@ -540,13 +542,15 @@ def run_pending(args, out, jobs, gpu_ids, logs):
         raise RuntimeError(f"{len(remaining)} jobs remain; first is {remaining[0]}. See worker logs in {logs}.")
 
 
-def methods_for_trainer(trainer, band_head):
+def methods_for_trainer(trainer, band_head, proposed_only=False):
+    if proposed_only:
+        return [PROPOSED]
     if trainer != NATIVE:
         return [trainer]
     return [NATIVE, CLMM, *NEW_HEADS] if band_head else [NATIVE, CLMM]
 
 
-def collect_z24(out, jobs, band_head=False):
+def collect_z24(out, jobs, band_head=False, proposed_only=False):
     import pandas as pd
     from sklearn.metrics import roc_auc_score
     from clmm_timesnet.metrics import publication_metrics, recall_at_fpr, threshold_from_healthy
@@ -558,7 +562,7 @@ def collect_z24(out, jobs, band_head=False):
             continue
         file = job_folder(out, (name, group, seed, model)) / "scores.csv.gz"
         frame = pd.read_csv(file)
-        names = methods_for_trainer(model, band_head)
+        names = methods_for_trainer(model, band_head, proposed_only)
         if frame.duplicated(["sample_id", "condition", "replicate"]).any():
             raise ValueError(f"Duplicate window scores in {file}")
         records = frame.groupby(meta_cols, as_index=False)[names].median()
@@ -616,7 +620,8 @@ def collect(args, out, cohorts, jobs):
 
     folders = [job_folder(out, job) for job in jobs]
     hb = [pd.read_csv(job_folder(out, job) / "metrics.csv") for job in jobs if job[0] == "HellBridge"]
-    by_mask = pd.concat([collect_z24(out, jobs, args.band_head), *hb], ignore_index=True)
+    proposed_only = args.trainer_set == "proposed"
+    by_mask = pd.concat([collect_z24(out, jobs, args.band_head, proposed_only), *hb], ignore_index=True)
     keys = ["dataset", "method", "loss_percent"]
     if by_mask.duplicated(keys + ["seed", "replicate"]).any():
         raise ValueError("Duplicate mask results")
@@ -629,7 +634,7 @@ def collect(args, out, cohorts, jobs):
     summary["seeds"] = by_seed.groupby(keys).size()
     summary = summary.reset_index()
     expected = summary.method.map({"pca_spe": 1}).fillna(args.seeds)
-    methods = {name for *_, trainer in jobs for name in methods_for_trainer(trainer, args.band_head)}
+    methods = {name for *_, trainer in jobs for name in methods_for_trainer(trainer, args.band_head, proposed_only)}
     expected_cells = {(dataset, method, loss) for dataset in DATASETS for method in methods for loss in RATES.values()}
     actual_cells = set(summary[keys].itertuples(index=False, name=None))
     if actual_cells != expected_cells or not summary.seeds.eq(expected).all():
@@ -637,7 +642,7 @@ def collect(args, out, cohorts, jobs):
     by_mask.to_csv(out / "metrics_by_mask_seed.csv", index=False)
     by_seed.to_csv(out / "metrics_by_seed.csv", index=False)
     summary.to_csv(out / "summary_mean_sd.csv", index=False)
-    if args.band_head:
+    if args.band_head and not proposed_only:
         export_head_deltas(out, by_mask)
     for file in ("epoch_losses.csv", "adapter_losses.csv", "checkpoints.csv", "alarms_by_state.csv"):
         paths = [path / file for path in folders if (path / file).exists()]
@@ -695,8 +700,8 @@ def main():
     parser.add_argument("--z24-windows", type=int, default=8)
     parser.add_argument("--spectrum", choices=SPECTRA, default="log_welch")
     parser.add_argument("--band-head", action="store_true", help="Compare bandwise CLMM heads on the shared backbone")
-    parser.add_argument("--trainer-set", choices=("all", "core"), default="all",
-                        help="core runs PCA-SPE and the shared TimesNet/CLMM backbone")
+    parser.add_argument("--trainer-set", choices=("all", "core", "proposed"), default="all",
+                        help="proposed runs only CLMM with stability and consensus")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--seeds", type=int, choices=range(1, 11), default=1)
     parser.add_argument("--masks-per-level", type=int, choices=range(1, 6), default=5)
@@ -707,6 +712,8 @@ def main():
     parser.add_argument("--save-weights", action="store_true")
     parser.add_argument("--zip", action="store_true")
     args = parser.parse_args()
+    if args.trainer_set == "proposed":
+        args.band_head = True
     for name in ("epochs", "patience", "eval_batch", "z24_windows"):
         if getattr(args, name) < 1:
             parser.error(f"--{name.replace('_', '-')} must be positive")
@@ -763,7 +770,8 @@ def main():
     trainers = GPU_TRAINERS if args.trainer_set == "all" else (NATIVE,)
     jobs = [(name, group, seed, model)
             for model in trainers for seed in selected for name, group in cohorts]
-    jobs += [(name, group, selected[0], "pca_spe") for name, group in cohorts]
+    if args.trainer_set != "proposed":
+        jobs += [(name, group, selected[0], "pca_spe") for name, group in cohorts]
     run_pending(args, out, jobs, gpu_ids, logs)
     statuses = launch_tasks(args, out, logs, [("collect", None, dict(phase="collect", cohorts=cohorts, jobs=jobs))])
     if any(statuses.values()):
