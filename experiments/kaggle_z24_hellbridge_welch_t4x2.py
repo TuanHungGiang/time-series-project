@@ -1,0 +1,540 @@
+"""Run seven detectors with log-Welch on Z24 and HellBridge, using two GPUs."""
+
+import argparse
+import hashlib
+import json
+import multiprocessing as mp
+import os
+from pathlib import Path
+import queue
+import shutil
+import subprocess
+import sys
+import traceback
+
+
+URL = "https://github.com/TuanHungGiang/time-series-project.git"
+RUNNER_COMMIT = "8c30a16cccb072b22ec523089d0e52dfe4870c9a"
+BASELINE_COMMIT = "09d81a4466668aa995d76446ae14c1d8e0c216bd"
+SEEDS = (20270905, 20270913, 20270929, 20271011, 20271027,
+         20271109, 20271123, 20271207, 20271219, 20280103)
+DATASETS = ("Z24", "HellBridge")
+HB_GROUP = "P2_NM_Z"
+Z24_REFERENCE_QUANTILE = 0.90
+MODELS = {
+    "pca_spe": "PCA-SPE",
+    "timesnet_native": "TimesNet",
+    "clmm_local_scan": "CLMM-Net + Local Scan",
+    "tranad": "TranAD (adapted)",
+    "moderntcn": "ModernTCN",
+    "scatterad": "ScatterAD (adapted)",
+    "cnn_ae_1d": "CNN-AE 1D",
+}
+NATIVE, CLMM = "timesnet_native", "clmm_local_scan"
+GPU_TRAINERS = ("scatterad", NATIVE, "tranad", "moderntcn", "cnn_ae_1d")
+WELCH_LENGTH, OVERLAP, PSD_POINTS, FLOOR = 256, 128, 128, 1e-15
+ALPHA, BATCH, TIMESNET_EVAL_BATCH = 0.05, 48, 8
+RATES = {"clean": 0, "sensor_0.10": 10, "sensor_0.30": 30, "sensor_0.50": 50}
+METRICS = ("auc", "ap", "ba", "precision", "recall", "f1", "recall_low_fpr", "fpr", "pauc")
+
+
+def checkout(work, commit):
+    path = work / f"tsp_{commit[:12]}"
+    if not (path / ".git").is_dir():
+        subprocess.run(["git", "init", "--quiet", str(path)], check=True)
+    git = ["git", "-C", str(path)]
+    test = [*git, "cat-file", "-e", f"{commit}^{{commit}}"]
+    if subprocess.run(test, capture_output=True).returncode:
+        subprocess.run([*git, "fetch", "--no-tags", "--depth", "1", URL, commit], check=True)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], text=True, capture_output=True)
+    if head.returncode or head.stdout.strip() != commit:
+        subprocess.run([*git, "switch", "--quiet", "--detach", commit], check=True)
+    return path
+
+
+def setup_imports(repo, baseline):
+    sys.path[:0] = [str(repo / "src"), str(baseline)]
+
+
+def install_pyg():
+    command = [sys.executable, "-c", "from torch_geometric.nn import GATConv"]
+    if subprocess.run(command, capture_output=True).returncode:
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "torch-geometric==2.7.0"], check=True)
+        subprocess.run(command, check=True)
+
+
+def log_welch(raw, fs):
+    import numpy as np
+    from scipy.signal import welch
+
+    out = np.empty((*raw.shape[:-1], PSD_POINTS), dtype=np.float32)
+    for start in range(0, len(raw), 32):
+        stop = start + 32
+        _, power = welch(raw[start:stop], fs=fs, window="hann", nperseg=WELCH_LENGTH,
+                         noverlap=OVERLAP, detrend="constant", scaling="density", axis=-1)
+        out[start:stop] = np.log(np.maximum(power[..., 1:], FLOOR))
+    if not np.isfinite(out).all():
+        raise ValueError("Nonfinite Welch input")
+    return out
+
+
+def input_folder(out, name, group):
+    return out / "inputs" / name / group
+
+
+def cache_input(folder, data):
+    import numpy as np
+
+    folder.mkdir(parents=True, exist_ok=True)
+    x = log_welch(data.raw, data.fs)
+    np.save(folder / "log_welch.npy", x, allow_pickle=False)
+    data.manifest.to_csv(folder / "window_manifest.csv", index=False)
+    write_json(folder / "dataset.json", dict(group=data.group, fs=data.fs, channels=data.channels, shape=list(x.shape)))
+    print(f"READY {data.name}/{data.group}: {tuple(x.shape)}", flush=True)
+
+
+def cached_input(folder):
+    if not (folder / "dataset.json").exists():
+        return False
+    if not all((folder / file).is_file() for file in ("log_welch.npy", "window_manifest.csv")):
+        raise RuntimeError(f"Incomplete input cache in {folder}")
+    return True
+
+
+def z24_group(part, channels, group, cap):
+    import numpy as np
+    import pandas as pd
+    from clmm_timesnet.qugs_hellbridge_benchmark import Dataset
+    from clmm_timesnet.timesnet_native_1024 import LENGTH, load_z24
+
+    rows, values = [], []
+
+    def register(record, split, windows, indices):
+        for index in indices:
+            rows.append(dict(sample_id=f"{record.record_id}:{index}", record_id=record.record_id, split=split,
+                             state=f"state{record.state:02d}", label=record.label,
+                             start=int(index) * LENGTH, stop=(int(index) + 1) * LENGTH))
+            values.append(windows[index])
+
+    for record in part.itertuples(index=False):
+        windows = load_z24(Path(record.path), channels)
+        count = len(windows)
+        if record.split == "train":
+            boundary = int(np.floor(0.75 * count))
+            register(record, "fit", windows, range(boundary - 1))
+            register(record, "reference", windows, range(boundary, count))
+        else:
+            indices = np.linspace(0, count - 1, min(cap, count), dtype=int)
+            register(record, record.split, windows, indices)
+    manifest = pd.DataFrame(rows)
+    if not manifest.sample_id.is_unique or not manifest.loc[manifest.split.ne("test"), "label"].eq(0).all():
+        raise ValueError(f"Invalid Z24 development windows in {group}")
+    fit = manifest.index[manifest.split.eq("fit")].to_numpy()
+    ref = manifest.index[manifest.split.eq("reference")].to_numpy()
+    if len(fit) < 2 or len(ref) < 2 or not manifest.split.eq("test").any():
+        raise ValueError(f"Z24 group {group} needs fit, reference and test windows")
+    selected = np.concatenate((fit[np.linspace(0, len(fit) - 1, min(cap, len(fit)), dtype=int)],
+                               ref[np.linspace(0, len(ref) - 1, min(cap, len(ref)), dtype=int)],
+                               manifest.index[manifest.split.isin(("val", "test"))].to_numpy()))
+    data = np.stack([values[i] for i in selected])
+    return Dataset("Z24", group, 100, channels, data, manifest.iloc[selected].reset_index(drop=True))
+
+
+def prepare_cache(args, out):
+    from clmm_timesnet.data.z24 import load_manifest, stable_sensor_map
+    from clmm_timesnet.qugs_hellbridge_benchmark import load_hb, validate
+
+    frame = load_manifest(args.z24)
+    stable = stable_sensor_map(frame)
+    frame = frame.loc[~(frame.split.eq("val") & frame.label.ne(0))].copy()
+    cohorts = [("HellBridge", HB_GROUP)]
+    for (setup, excitation), channels in sorted(stable.items()):
+        if args.z24_excitation != "both" and excitation != args.z24_excitation:
+            continue
+        group = f"{setup:02d}_{excitation.upper()}"
+        folder = input_folder(out, "Z24", group)
+        if not cached_input(folder):
+            part = frame.loc[frame.setup.eq(setup) & frame.excitation.eq(excitation)]
+            cache_input(folder, z24_group(part, channels, group, args.z24_windows))
+        cohorts.append(("Z24", group))
+    folder = input_folder(out, "HellBridge", HB_GROUP)
+    if not cached_input(folder):
+        data = load_hb(args.hell, out / "inputs")
+        validate(data)
+        test = data.manifest.loc[data.manifest.split.eq("test")]
+        damage = test.loc[test.label.eq(1)]
+        expected = (50, 10, 20, 80, 640, 8)
+        observed = (*[len(data.part(role)) for role in ("fit", "reference", "val")],
+                    int(test.label.eq(0).sum()), len(damage), damage.state.nunique())
+        if observed != expected:
+            raise ValueError(f"HellBridge expected q1350 windows/states {expected}; found {observed}")
+        cache_input(folder, data)
+    return cohorts
+
+
+def write_json(path, value):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def open_inputs(out, name, group, masks_per_level):
+    import numpy as np
+    import pandas as pd
+    from clmm_timesnet.mask_pair_block import cases
+    from clmm_timesnet.qugs_hellbridge_observed_sensors import StudyDataset
+
+    folder = input_folder(out, name, group)
+    info = json.loads((folder / "dataset.json").read_text(encoding="utf-8"))
+    chan = info["channels"]
+    plan = list(cases(len(chan), info["group"], tuple(range(300, 300 + masks_per_level))))
+    values = np.load(folder / "log_welch.npy", mmap_mode="r", allow_pickle=False)
+    meta = pd.read_csv(folder / "window_manifest.csv")
+    return StudyDataset(name, info["group"], info["fs"], chan, values, meta, plan)
+
+
+def skip_unused_waveform_spectrum(observed, predicted, hann, in_band, segment_consensus):
+    # The q1350 native, whitened-residual and Local Scan columns do not use
+    # the auxiliary second FFT intended for 512-sample waveform segments.
+    zeros = observed.new_zeros(len(observed))
+    bands = in_band.shape[1]
+    psd = observed.new_full((*observed.shape[:2], bands), 1.0 / bands)
+    return zeros, psd, zeros if segment_consensus else None
+
+
+def evaluate(scorer, data, seed, folder):
+    import numpy as np
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+    from clmm_timesnet.hellbridge_spectral_kaggle import calibration_cutoff
+    from clmm_timesnet.metrics import publication_metrics, recall_at_fpr
+
+    val, test = (data.manifest.iloc[data.part(part)] for part in ("val", "test"))
+    val_args = scorer.prepare(data.raw[data.part("val")])
+    test_args = scorer.prepare(data.raw[data.part("test")])
+    labels = test.label.to_numpy()
+    states = [(name, np.asarray(idx)) for name, idx in test.groupby("state").indices.items()]
+    rows, state_rows, scores = [], [], []
+    columns = list(scorer.columns)
+    methods = [(i, name) for i, name in enumerate(columns) if name in MODELS]
+    for condition, replicate, keep in data.masks():
+        calibration = scorer.scores(*val_args, kept=keep)
+        measured = scorer.scores(*test_args, kept=keep)
+        if not np.isfinite(calibration).all() or not np.isfinite(measured).all():
+            raise ValueError(f"Nonfinite scores for {data.name}/{columns}/{condition}/{replicate}")
+        metadata = dict(dataset=data.name, seed=seed, loss_percent=RATES[condition], condition=condition,
+                        replicate=replicate, channels_observed=int(keep.sum()))
+        for index, name in methods:
+            a, b = calibration[:, index], measured[:, index]
+            threshold = calibration_cutoff(a, ALPHA)
+            common = dict(**metadata, method=name, threshold=threshold)
+            rows.append(dict(**common, **publication_metrics(labels, b, threshold),
+                             recall_low_fpr=recall_at_fpr(labels, b, ALPHA),
+                             pauc=float(roc_auc_score(labels, b, max_fpr=ALPHA))))
+            state_rows.extend(dict(**common, state=state, windows=len(idx), alarms=int((b[idx] >= threshold).sum()),
+                                   alarm_rate=float((b[idx] >= threshold).mean())) for state, idx in states)
+        for frame, arr in ((val, calibration), (test, measured)):
+            scored = frame.copy()
+            for i, name in methods:
+                scored[name] = arr[:, i]
+            scores.append(scored.assign(condition=condition, replicate=replicate, loss_percent=RATES[condition]))
+    pd.concat(scores, ignore_index=True).to_csv(folder / "scores.csv.gz", index=False)
+    pd.DataFrame(state_rows).to_csv(folder / "alarms_by_state.csv", index=False)
+    frame = pd.DataFrame(rows)
+    expected = len(data.plan) * len(methods)
+    if len(frame) != expected or frame.duplicated(["method", "condition", "replicate"]).any():
+        raise ValueError(f"Unexpected result count in {folder}")
+    frame.to_csv(folder / "metrics.tmp", index=False)
+    (folder / "metrics.tmp").replace(folder / "metrics.csv")
+
+
+def score_z24(scorer, data, folder):
+    import numpy as np
+    import pandas as pd
+
+    methods = [(i, name) for i, name in enumerate(scorer.columns) if name in MODELS]
+    scores = []
+    for role in ("val", "test"):
+        indices = data.part(role)
+        if not len(indices):
+            continue
+        inputs = scorer.prepare(data.raw[indices])
+        for condition, replicate, keep in data.masks():
+            measured = scorer.scores(*inputs, kept=keep)
+            if not np.isfinite(measured).all():
+                raise ValueError(f"Nonfinite {data.group} scores in {folder}")
+            frame = data.manifest.iloc[indices].copy()
+            for i, name in methods:
+                frame[name] = measured[:, i]
+            scores.append(frame.assign(group=data.group, condition=condition, replicate=replicate,
+                                       loss_percent=RATES[condition]))
+    pd.concat(scores, ignore_index=True).to_csv(folder / "scores.csv.gz", index=False)
+
+
+def job_folder(out, job):
+    name, group, seed, model = job
+    return out / "jobs" / name / group / str(seed) / model
+
+
+def run_job(args, out, data, seed, model, source, device):
+    from clmm_timesnet import qugs_hellbridge_observed_sensors as obs
+
+    folder = job_folder(out, (data.name, data.group, seed, model))
+    folder.mkdir(parents=True, exist_ok=True)
+    cli = argparse.Namespace(device=device, epochs=args.epochs, patience=args.patience,
+                             batch_size=BATCH, local_scan=True, clmm=True)
+    print(f"RUN {device} {data.name}/{data.group} {model} seed={seed}", flush=True)
+    block = obs.start_model(data, seed, model, cli, source, folder)
+    if model == NATIVE:
+        scorer = obs.StudyTimesNet(block)
+    elif model in obs.RECONSTRUCTION:
+        scorer = obs.PairedReconstruction(block, model)
+        scorer.scorer.batch = args.eval_batch
+    else:
+        scorer = block  # ScatterAD retains its latent score and graph-batch size.
+    obs.check_clean(data, block, scorer)
+    if args.save_weights:
+        old_length = obs.LENGTH
+        try:
+            obs.LENGTH = data.raw.shape[-1]
+            obs.save_weights(block, model, data, seed, folder)
+        finally:
+            obs.LENGTH = old_length
+    if data.name == "Z24":
+        score_z24(scorer, data, folder)
+    else:
+        evaluate(scorer, data, seed, folder)
+    write_json(folder / "complete.json", dict(dataset=data.name, group=data.group, seed=seed, trainer=model))
+    print(f"DONE {device} {data.name}/{data.group} {model} seed={seed}", flush=True)
+
+
+def worker(args, out, device, jobs, events):
+    try:
+        setup_imports(args.repo, args.baseline_dir)
+        import torch
+        from clmm_timesnet import hellbridge_spectral_kaggle as spectral
+        import run_hellbridge_source_baselines as source
+
+        torch.set_num_threads(1)
+        if device.startswith("cuda:"):
+            torch.cuda.set_device(int(device.split(":")[1]))
+        spectral.spectrum_statistics = skip_unused_waveform_spectrum
+        data = {}
+        while (job := jobs.get()) is not None:
+            name, group, seed, model = job
+            if (name, group) not in data:
+                data[name, group] = open_inputs(out, name, group, args.masks_per_level)
+            run_job(args, out, data[name, group], seed, model, source, device)
+            events.put(("done", job))
+    except BaseException:
+        events.put(("error", traceback.format_exc()))
+        raise
+
+
+def run_pending(args, out, jobs, gpus):
+    pending = [job for job in jobs if not (job_folder(out, job) / "complete.json").is_file()]
+    print(f"{len(jobs) - len(pending)} jobs reused, {len(pending)} pending", flush=True)
+    if not pending:
+        return
+    ctx = mp.get_context("spawn")
+    events = ctx.Queue()
+    processes = []
+    for candidates, devices in (
+        ([job for job in pending if job[3] != "pca_spe"], [f"cuda:{i}" for i in range(gpus)]),
+        ([job for job in pending if job[3] == "pca_spe"], ["cpu"]),
+    ):
+        if not candidates:
+            continue
+        work = ctx.Queue()
+        devices = devices[:len(candidates)]
+        for candidate in candidates:
+            work.put(candidate)
+        for _ in devices:
+            work.put(None)
+        for device in devices:
+            process = ctx.Process(target=worker, args=(args, out, device, work, events))
+            process.start()
+            processes.append(process)
+    try:
+        remaining = len(pending)
+        while remaining:
+            try:
+                tag, payload = events.get(timeout=5)
+            except queue.Empty:
+                if any(p.exitcode not in (None, 0) for p in processes) or all(not p.is_alive() for p in processes):
+                    raise RuntimeError("Worker exited early. See the previous output.")
+                continue
+            if tag == "error":
+                raise RuntimeError(payload)
+            remaining -= 1
+        for process in processes:
+            process.join()
+            if process.exitcode:
+                raise RuntimeError(f"Worker exited with code {process.exitcode}")
+    finally:
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+            process.join()
+
+
+def collect_z24(out, jobs):
+    import pandas as pd
+    from sklearn.metrics import roc_auc_score
+    from clmm_timesnet.metrics import publication_metrics, recall_at_fpr, threshold_from_healthy
+
+    meta_cols = ["record_id", "split", "state", "label", "group", "condition", "replicate", "loss_percent"]
+    record_tables = []
+    for name, group, seed, model in jobs:
+        if name != "Z24":
+            continue
+        file = job_folder(out, (name, group, seed, model)) / "scores.csv.gz"
+        frame = pd.read_csv(file)
+        names = [NATIVE, CLMM] if model == NATIVE else [model]
+        if frame.duplicated(["sample_id", "condition", "replicate"]).any():
+            raise ValueError(f"Duplicate window scores in {file}")
+        records = frame.groupby(meta_cols, as_index=False)[names].median()
+        record_tables.append(records.melt(id_vars=meta_cols, value_vars=names, var_name="method",
+                                          value_name="score").assign(seed=seed))
+    scores = pd.concat(record_tables, ignore_index=True)
+    scores.to_csv(out / "z24_record_scores_by_mask.csv.gz", index=False)
+    groups = sorted(set(job[1] for job in jobs if job[0] == "Z24"))
+    manifests = pd.concat([pd.read_csv(input_folder(out, "Z24", group) / "window_manifest.csv")
+                           for group in groups], ignore_index=True)
+    expected = tuple(frozenset(manifests.loc[manifests.split.eq(role), "record_id"]) for role in ("val", "test"))
+    result, alarms = [], []
+    keys = ["seed", "method", "condition", "replicate", "loss_percent"]
+    for key, part in scores.groupby(keys):
+        if part.record_id.duplicated().any():
+            raise ValueError(f"Duplicate Z24 record scores for {key}")
+        cal, test = (part.loc[part.split.eq(split)] for split in ("val", "test"))
+        cohort = (frozenset(cal.record_id), frozenset(test.record_id))
+        if cohort != expected or len(cal) < 2 or cal.label.ne(0).any() or set(test.label) != {0, 1}:
+            raise ValueError(f"Inconsistent record cohort or insufficient calibration for {key}")
+        y, v = test.label.to_numpy(), test.score.to_numpy()
+        threshold = threshold_from_healthy(cal.score.to_numpy(), Z24_REFERENCE_QUANTILE)
+        common = dict(dataset="Z24", **dict(zip(keys, key)), threshold=threshold,
+                      healthy_calibration_records=len(cal), healthy_test_records=int((y == 0).sum()),
+                      damage_test_records=int((y == 1).sum()))
+        result.append(dict(**common, **publication_metrics(y, v, threshold),
+                           recall_low_fpr=recall_at_fpr(y, v, ALPHA),
+                           pauc=float(roc_auc_score(y, v, max_fpr=ALPHA))))
+        for state, subset in test.groupby("state"):
+            above = subset.score.ge(threshold)
+            alarms.append(dict(**common, state=state, records=len(subset), alarms=int(above.sum()),
+                               alarm_rate=float(above.mean())))
+    pd.DataFrame(alarms).to_csv(out / "z24_alarms_by_state.csv", index=False)
+    return pd.DataFrame(result)
+
+
+def collect(args, out, cohorts, jobs):
+    import pandas as pd
+
+    folders = [job_folder(out, job) for job in jobs]
+    hb = [pd.read_csv(job_folder(out, job) / "metrics.csv") for job in jobs if job[0] == "HellBridge"]
+    by_mask = pd.concat([collect_z24(out, jobs), *hb], ignore_index=True)
+    keys = ["dataset", "method", "loss_percent"]
+    if by_mask.duplicated(keys + ["seed", "replicate"]).any():
+        raise ValueError("Duplicate mask results")
+    counts = by_mask.groupby(keys + ["seed"]).size().reset_index(name="masks")
+    if not counts.masks.eq(counts.loss_percent.map(lambda x: 1 if x == 0 else args.masks_per_level)).all():
+        raise ValueError("Missing mask results")
+    by_seed = by_mask.groupby(keys + ["seed"], as_index=False)[list(METRICS)].mean()
+    summary = by_seed.groupby(keys)[list(METRICS)].agg(["mean", "std"])
+    summary.columns = ["_".join(column) for column in summary.columns]
+    summary["seeds"] = by_seed.groupby(keys).size()
+    summary = summary.reset_index()
+    expected = summary.method.map({"pca_spe": 1}).fillna(args.seeds)
+    if len(summary) != len(DATASETS) * len(MODELS) * len(RATES) or not summary.seeds.eq(expected).all():
+        raise ValueError("Missing model, seed, or sensor-loss results")
+    by_mask.to_csv(out / "metrics_by_mask_seed.csv", index=False)
+    by_seed.to_csv(out / "metrics_by_seed.csv", index=False)
+    summary.to_csv(out / "summary_mean_sd.csv", index=False)
+    for file in ("epoch_losses.csv", "adapter_losses.csv", "checkpoints.csv", "alarms_by_state.csv"):
+        paths = [path / file for path in folders if (path / file).exists()]
+        if paths:
+            pd.concat([pd.read_csv(path) for path in paths], ignore_index=True).to_csv(out / file, index=False)
+    masks = []
+    for name, group in cohorts:
+        data = open_inputs(out, name, group, args.masks_per_level)
+        masks.extend(dict(dataset=name, group=group, condition=condition, loss_percent=RATES[condition], replicate=seed,
+                          channels_observed=int(keep.sum()), channels_total=len(keep),
+                          removed="|".join(channel for i, channel in enumerate(data.channels) if not keep[i]))
+                     for condition, seed, keep in data.plan)
+    pd.DataFrame(masks).to_csv(out / "sensor_masks.csv", index=False)
+    show = summary.copy()
+    show["method"] = show.method.map(MODELS)
+    for metric in METRICS:
+        show[metric] = [f"{m:.4f} ± {s:.4f}" if pd.notna(s) else f"{m:.4f}"
+                        for m, s in zip(show[metric + "_mean"], show[metric + "_std"])]
+    show[["dataset", "method", "loss_percent", "seeds", *METRICS]].to_csv(out / "display_mean_sd.csv", index=False)
+    print(show.pivot(index=["dataset", "method"], columns="loss_percent", values="auc").to_string())
+    print(f"RESULTS {out}", flush=True)
+    if args.zip:
+        print(f"ZIP {shutil.make_archive(str(out), 'zip', out)}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--z24", type=Path, default=Path("/kaggle/input/datasets/giangtunhng/z24-v2/kaggle_z24_split"))
+    parser.add_argument("--hell", type=Path, default=Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5"))
+    parser.add_argument("--z24-excitation", choices=("both", "avt", "fvt"), default="both")
+    parser.add_argument("--z24-windows", type=int, default=8)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--seeds", type=int, choices=range(1, 11), default=1)
+    parser.add_argument("--masks-per-level", type=int, choices=range(1, 6), default=5)
+    parser.add_argument("--epochs", type=int, default=50)
+    parser.add_argument("--patience", type=int, default=10)
+    parser.add_argument("--eval-batch", type=int, default=64)
+    parser.add_argument("--save-weights", action="store_true")
+    parser.add_argument("--zip", action="store_true")
+    args = parser.parse_args()
+    for name in ("epochs", "patience", "eval_batch", "z24_windows"):
+        if getattr(args, name) < 1:
+            parser.error(f"--{name.replace('_', '-')} must be positive")
+    if args.z24_windows < 2:
+        parser.error("--z24-windows must be at least 2")
+    for env in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[env] = "1"
+    import torch
+
+    gpus = min(torch.cuda.device_count(), 2)
+    if gpus == 0:
+        parser.error("Enable Kaggle GPU T4 x2")
+    for path in (args.z24 / "metadata/records_manifest.csv", args.hell):
+        if not path.is_file():
+            parser.error(f"Missing input: {path}")
+    work = Path("/kaggle/working")
+    args.repo = checkout(work, RUNNER_COMMIT)
+    args.baseline_dir = checkout(work, BASELINE_COMMIT) / "research/mdr_shm_kaggle"
+    setup_imports(args.repo, args.baseline_dir)
+    install_pyg()
+    selected = SEEDS[:args.seeds]
+    config = dict(code_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                  runner_commit=RUNNER_COMMIT, baseline_commit=BASELINE_COMMIT, z24=str(args.z24),
+                  z24_excitation=args.z24_excitation, z24_windows=args.z24_windows,
+                  z24_scoring_unit="record median", z24_threshold_quantile=Z24_REFERENCE_QUANTILE,
+                  hell=str(args.hell), seeds=selected, masks_per_level=args.masks_per_level,
+                  epochs=args.epochs, patience=args.patience, alpha=ALPHA, train_batch=BATCH,
+                  eval_batch=args.eval_batch, timesnet_eval_batch=TIMESNET_EVAL_BATCH, save_weights=args.save_weights,
+                  welch=dict(window="hann", source_samples=1024, nperseg=WELCH_LENGTH, noverlap=OVERLAP,
+                             log_floor=FLOOR, remove_dc=True, bins=PSD_POINTS))
+    config = json.loads(json.dumps(config))
+    key = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:8]
+    out = args.out or work / f"welch_z24_hellbridge_{args.seeds}seed_{key}"
+    out.mkdir(parents=True, exist_ok=True)
+    protocol = out / "protocol.json"
+    if protocol.exists() and json.loads(protocol.read_text(encoding="utf-8")) != config:
+        raise ValueError(f"Existing results use a different configuration: {out}")
+    write_json(protocol, config)
+    print("GPU:", ", ".join(torch.cuda.get_device_name(i) for i in range(gpus)), "\nOutput:", out, flush=True)
+    cohorts = prepare_cache(args, out)
+    jobs = [(name, group, seed, model)
+            for model in GPU_TRAINERS for seed in selected for name, group in cohorts]
+    jobs += [(name, group, selected[0], "pca_spe") for name, group in cohorts]
+    run_pending(args, out, jobs, gpus)
+    collect(args, out, cohorts, jobs)
+
+
+if __name__ == "__main__":
+    main()
