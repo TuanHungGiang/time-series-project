@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `scripts/run_z24_within_state.py` (q1410 Stage B): Z24 with fixed upper-tail scores (no label-chosen sign), within-state time-block split of each healthy training record (fit 1-36, reference 38-45, calibration 47-52, within-state test 54-63), cross-state healthy records and damaged test records scored separately; metrics AUROC against H_within and H_cross, healthy-state separation, state-shift cost, Q90 alarm recall/FPR, per-damage-state AUROC, and the paired seed rule. Launcher `experiments/kaggle_z24_within_state.py` (pilot one seed 20270906). Local smoke tests (2 groups, 2 epochs, CLMM family and four baselines) run end to end; their numbers are meaningless. Not run on real Z24.
+
 - q1400 pilot result (seed 20270905, Kaggle): pilot rules failed on both bridges (HellBridge recall at FPR <= 5% drops by more than 0.05; Z24 AUROC 0.20-0.30 with fixed upper tail). Entry added to `NEGATIVE_RESULTS.md` (EN and VI); no confirmation run, no further selection. The earlier Z24 `clmm_paper` 0.696 equals 1 - 0.304, i.e. the label-flipped score.
 
 - Pre-register protocol q1410 (EN and VI): Z24 evaluation with fixed score direction and an explicit healthy-state shift. Stage A re-reads saved scores (fixed vs label-chosen sign, state-shift AUROC, per damage state); Stage B uses a within-state time-block split with ten new seeds. Motivated by `scripts/z24_energy_direction_probe.py`: all 12 healthy val/test records have energy far above the fit distribution, so the label-chosen sign gives energy AUROC 0.856 against 0.144 fixed. Protocol and probe only; no scores or code for Stage B yet.

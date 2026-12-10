@@ -156,3 +156,5 @@ Q1390 protocol (docs/protocol_z24_diagnosis.md, EN and VI) is pre-registered: Z2
 
 - q1400 pilot done (2026-12-11): rules failed on both bridges, recorded in NEGATIVE_RESULTS.md; the ten-seed confirmation is not run. Z24 `clmm_paper` with fixed upper tail is 0.304 (old 0.696 = 1 - 0.304, sign flipped by labelled validation), which supports the q1410 premise. Next: q1410 Stage A needs the baseline score files (notebook (18) output); Stage B code not written.
 
+- q1410 Stage B code written (`scripts/run_z24_within_state.py`, launcher `experiments/kaggle_z24_within_state.py`, pilot seed 20270906); smoke tests pass on 2 groups with 2 epochs, not run on real data. Stage A still waits for the baseline score files.
+
