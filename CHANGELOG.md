@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- q1390 Amendment 2: the named transfer is CLMM-Net with the R2 input (centred log-Welch + VMD), compared with the unchanged time-domain CLMM-Net over ten paired seeds on the confirmation part; recorded D1-D5 findings from the first Kaggle run (1 seed, development part). Confirmation part not scored.
+
 - Add `z24_diagnosis.py` for q1390: rungs R0-R3 (time, uncentred log-Welch + VMD, centred, + power shares), D1-D5 on the development part, `--confirm` off by default, `--smoke-test`. Amendment 1 to the q1390 protocol corrects the window definition (1,024 samples) and fixes the spectral parameters. Not yet run on real Z24.
 
 - Pre-register protocol q1390 (Z24 only, complete input): EADP partition with fixed development and confirmation campaigns, representation rungs R0-R3, diagnostics D1-D5, and one named transfer to CLMM-Net with a fixed acceptance rule. Protocol only; no code or results.

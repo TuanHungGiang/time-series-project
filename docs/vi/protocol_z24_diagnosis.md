@@ -48,3 +48,13 @@ Báo tất cả các bậc, detector và phần dữ liệu, kể cả những k
 - VMD cài trong `z24_diagnosis.py` (hai mode, alpha 150, mode đầu ở tần số 0, không có dual ascent), áp dụng dọc các cửa sổ của từng bản ghi. Mức R3 theo cách chèn tỉ lệ công suất của preprint; nó là tham chiếu chẩn đoán, không phải baseline.
 - Bộ phát hiện cho D1 là bảy baseline của `baselines_eadp.py` với ngân sách ở đó (50 epoch, patience 10, batch 32), 10 seed, PCA-SPE chạy một lần. Bộ phát hiện không nhận được dạng đầu vào của một mức thì được báo là lỗi, không bị bỏ.
 - Chưa kiểm chứng: cài đặt có tái tạo được số của preprint hay không. Lần chạy đầu chỉ báo D1-D5 trên phần phát triển; `--confirm` tắt theo mặc định.
+
+## Bổ sung 2 (trước khi chấm phần xác nhận): thay đổi đã đặt tên cho CLMM-Net
+
+Tác giả chọn sau khi đọc D1-D5 trên phần phát triển (một seed, nên căn cứ còn yếu; lý do ghi bên dưới, không phải kết quả).
+
+- **Thay đổi.** CLMM-Net nhận biểu diễn R2 thay cho đầu vào miền thời gian của `baselines_eadp.preprocess`. R2 đúng như `z24_diagnosis.represent("R2", ...)`: Welch (256 mẫu mỗi đoạn, chồng 50%, dải 2-35 Hz), log10, phổ log của từng kênh được căn giữa theo tần số, mode VMD tần thấp dọc các cửa sổ của mỗi bản ghi (hai mode, alpha 150), rồi z-score theo từng toạ độ với trung bình và độ lệch chuẩn chỉ từ cửa sổ fit. Độ dài chuỗi của backbone đặt bằng số bin; không đổi kiến trúc, hàm mất mát, bộ tối ưu, ngân sách (50 epoch, patience 10, batch 60), thiết lập Local Scan hay quy tắc ngưỡng. Nếu CLMM-Net không chạy được với đúng một thay đổi này thì ghi là lỗi và không áp dụng.
+- **So sánh.** CLMM-Net đã đổi (đầu vào R2) với CLMM-Net gốc (đầu vào thời gian, R0), cùng cửa sổ fit, checkpoint và hiệu chuẩn, cùng danh sách seed (mười seed của `z24_diagnosis.SEEDS`), đủ kênh, chấm trên phần xác nhận (chiến dịch 04, 06, 10, 12, 14, 16 và setup khoẻ 9). Quy tắc chấp nhận của protocol giữ nguyên.
+- **Lý do từ D1-D5 (phần phát triển, 1 seed).** TimesNet trên R2 đạt AUROC 0,918 trong khi tách setup khoẻ 8 khỏi các setup hiệu chuẩn chỉ 0,39, trường hợp sạch nhất. Với PCA-SPE và ModernTCN, độ tách khoẻ-khoẻ là 0,64-0,68 ở R1-R2, nên một phần mức tăng có thể là tách setup. R3 không vượt R2. Không có dải tham chiếu hay kênh đơn nào mang tín hiệu (D5), trừ một kênh (chỉ số 3) mà bỏ đi làm AUROC của PCA-SPE giảm 0,10.
+- **Giới hạn nêu trước.** BA của TimesNet trên R2 là 0,605 (recall 0,26 ở ngưỡng hiệu chuẩn) so với AUROC 0,918, nên điều kiện BA tăng 0,03 có thể không đạt dù AUROC tăng; kết quả đó sẽ được báo nguyên như vậy. TranAD và ScatterAD dưới mức ngẫu nhiên trên đầu vào phổ nên không dùng làm tham chiếu. Phần xác nhận chưa được chấm.
+- **Thứ tự.** Commit code của thay đổi trước; sau đó mới dùng `--confirm` (và chỉ cho so sánh CLMM-Net).
