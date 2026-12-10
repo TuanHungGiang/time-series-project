@@ -157,7 +157,8 @@ def energy_scores(manifest, paired):
     values = []
     for row in paired.itertuples():
         rec = records.loc[row.record_id]
-        if rec.split != "test" or rec.label != row.label or f"{rec.setup:02d}/{rec.excitation.upper()}" != row.group:
+        if (row.split not in ("val", "test") or rec.split != row.split or rec.label != row.label
+                or f"{rec.setup:02d}/{rec.excitation.upper()}" != row.group):
             raise ValueError(f"Raw manifest disagrees with saved record {row.record_id}")
         full = cache[row.record_id]
         kept = np.array([int(i) for i in row.kept_indices.split()], dtype=int)
