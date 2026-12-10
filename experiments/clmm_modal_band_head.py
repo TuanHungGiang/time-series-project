@@ -8,11 +8,14 @@ import torch
 BAND_SCAN = "clmm_band_scan"
 PEAK_SHIFT = "signed_peak_shift"
 BAND_SHIFT = "clmm_band_shift"
-HEAD_COLUMNS = (BAND_SCAN, PEAK_SHIFT, BAND_SHIFT)
+FUSED = "clmm_fused"
+HEAD_COLUMNS = (BAND_SCAN, PEAK_SHIFT, BAND_SHIFT, FUSED)
 SEARCH_HZ = (2.0, 35.0)
 PEAKS = 4
 HALF_WIDTH_HZ = 1.5
 TOP_FRACTION = 0.25
+FUSION_LIMIT = 0.25
+FUSION_GATE = 1.0
 
 
 def location_scale(values, floor):
@@ -56,6 +59,7 @@ class ModalBandScorer:
         self.old = old_scorer
         self.block = old_scorer.block
         self.columns = (*old_scorer.columns, *HEAD_COLUMNS)
+        self.old_index = old_scorer.columns.index("clmm_local_scan")
         self.frequencies = np.fft.rfftfreq(nfft, 1 / fs)[1:]
         self.bands, self.anchors = find_bands(fit_log_power, self.frequencies)
         self.ref_x, = self.old.prepare(reference_features)
@@ -125,14 +129,18 @@ class ModalBandScorer:
             ref_patch, ref_shift = self.group_features(residual, frequency, weights, stats)
             group_stats = (*location_scale(ref_patch, 0.5), *location_scale(ref_shift, 0.5))
             reference = self.scan_features(ref_patch, ref_shift, *group_stats)
-            self.ref_by_mask[key] = (weights, stats, group_stats, location_scale(reference, 0.1))
+            old_reference = self.old.scores(self.ref_x, kept)[:, self.old_index]
+            _, old_scale = location_scale(old_reference, 0.1)
+            self.ref_by_mask[key] = (weights, stats, group_stats, location_scale(reference, 0.1), old_scale)
         return self.ref_by_mask[key]
 
     def scores(self, data, log_power, kept):
         reference = self.old.scores(data, kept)
-        weights, stats, group_stats, (center, scale) = self.matched_reference(kept)
+        weights, stats, group_stats, (center, scale), old_scale = self.matched_reference(kept)
         residual = self.residual_levels(data, kept)
         frequency = self.centroids(log_power, kept)
         residual, movement = self.group_features(residual, frequency, weights, stats)
         scores = (self.scan_features(residual, movement, *group_stats) - center) / scale
-        return np.column_stack((reference, scores))
+        evidence = np.maximum(scores[:, HEAD_COLUMNS.index(BAND_SHIFT)] - FUSION_GATE, 0.0)
+        fused = reference[:, self.old_index] + FUSION_LIMIT * old_scale * np.tanh(evidence)
+        return np.column_stack((reference, scores, fused))
