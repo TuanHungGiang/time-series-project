@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `experiments/kaggle_group_removal_2gpu.py`: q1360 whole-group removal over ten seeds on T4 x2 (five seeds per GPU in separate folders, then one merge pass that reuses the finished folders). Settings of the protocol unchanged. Not yet run.
+
 - Add `z24_transfer.py` (q1390 Amendment 2-3): CLMM-Net with Local Scan on R0 vs R2 input, ten paired seeds, spectral gain statistic switched off in both arms, acceptance rule in `decide`; Kaggle launcher `experiments/kaggle_z24_transfer.py`. Not yet run on real Z24.
 
 - q1390 Amendment 2: the named transfer is CLMM-Net with the R2 input (centred log-Welch + VMD), compared with the unchanged time-domain CLMM-Net over ten paired seeds on the confirmation part; recorded D1-D5 findings from the first Kaggle run (1 seed, development part). Confirmation part not scored.
