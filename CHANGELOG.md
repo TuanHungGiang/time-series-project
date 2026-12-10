@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pre-register protocol q1390 (Z24 only, complete input): EADP partition with fixed development and confirmation campaigns, representation rungs R0-R3, diagnostics D1-D5, and one named transfer to CLMM-Net with a fixed acceptance rule. Protocol only; no code or results.
+
 - q1370 runner scores complete input only by default; random channel loss is behind `--sensor-loss` (author decision). The first Kaggle run still had the 10, 30 and 50% columns because the code scored them.
 
 - Kaggle launchers q1370 run one runner process per GPU on T4 x2 (timesnet, tranad, scatterad, pca_spe on GPU 0; clmm, moderntcn, cnn_ae_1d, ar5_msd on GPU 1), then a merge pass that reuses the finished folders. The protocol check ignores the model list so processes can share one output folder. Same seeds and code, so results do not change; only wall time. Not tested on Kaggle.

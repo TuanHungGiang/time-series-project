@@ -1,0 +1,42 @@
+# Protocol q1390: vì sao đầu vào phổ đạt cao trên Z24, và một thay đổi chốt trước để chuyển sang CLMM-Net (q1390-z24-diagnosis-v1)
+
+Trạng thái: viết trước mọi lượt chạy q1390. Chưa có code và kết quả. Chỉ đủ kênh, không mất cảm biến. Chỉ Z24.
+
+## Lý do
+
+Trên Z24 theo cách chia dữ liệu của EADP, baseline đầu vào thời gian đạt AUROC 0,67-0,75 và balanced accuracy 0,49-0,54, còn đầu vào phổ cao rõ rệt (ghi chép dự án: PCA phổ 0,90 theo protocol v3.1). Nguyên nhân chưa rõ: có thể là tín hiệu hư hỏng thật, hoặc là việc tách các setup khoẻ. Protocol này trước hết chẩn đoán nguyên nhân trên phần phát triển của dữ liệu, rồi kiểm tra một thay đổi có tên trên phần xác nhận tách riêng. Không chỉnh gì trên phần xác nhận.
+
+## Dữ liệu (cách chia của bản preprint EADP, dùng như một cách chia dữ liệu và có trích dẫn)
+
+Năm kênh tham chiếu R1V, R2V, R2L, R2T, R3V ở 100 Hz, cửa sổ 60 giây. Chiến dịch khoẻ 01: setup 1-4 để fit (120 cửa sổ), setup 5 checkpoint (30), setup 6-7 hiệu chuẩn ngưỡng (60), setup 8-9 test khoẻ (60). Cửa sổ hư hỏng lấy từ chiến dịch 03-07 và 09-17; chiến dịch 02 và 08 báo riêng và không tính vào chỉ số nhị phân. Ngưỡng: phân vị 95 của điểm hiệu chuẩn. (Cần đối chiếu với `eadp_split.py` trước khi viết code; nếu lệch thì ghi thành bổ sung.)
+
+**Phần phát triển và phần xác nhận, chốt tại đây.**
+- Phát triển: chiến dịch hư hỏng 03, 05, 07, 09, 11, 13, 15, 17 và setup test khoẻ 8.
+- Xác nhận: chiến dịch hư hỏng 04, 06, 10, 12, 14, 16 và setup test khoẻ 9. Không chấm điểm cho tới khi quy tắc chuyển giao dưới đây đã được commit.
+- Cửa sổ fit, checkpoint và hiệu chuẩn dùng chung cho cả hai phần.
+
+## Biểu diễn (cùng detector, split, seed, ngân sách và quy tắc ngưỡng ở mọi bậc)
+
+- R0: đầu vào miền thời gian như `baselines_eadp.py`.
+- R1: log-Welch chưa trừ trung bình, kèm VMD trong từng bản ghi (2 mode, alpha 150) và trọng số modal ("Without EADP" của preprint).
+- R2: R1 với log-phổ từng kênh đã trừ trung bình theo tần số.
+- R3: R2 cộng tỉ lệ công suất của năm dải tham chiếu (chính EADP). R3 chỉ là tham chiếu chẩn đoán, không nhận là đóng góp của bài này.
+Tham số phổ theo Bảng 1 của preprint (K = 120 bin trên 2-35 Hz, năm đỉnh PSD khoẻ cộng trừ 0,3 Hz, độ dài chuỗi H = 16) và không đổi.
+
+## Chẩn đoán (chỉ trên phần phát triển; D1-D5 báo trung bình và SD mẫu qua mười seed)
+
+- D1: AUROC, pAUC tại FPR 0,05, balanced accuracy, recall, FPR cho từng bậc và từng detector của `baselines_eadp.py` (PCA-SPE, LSTM-AE, TranAD, TimesNet, ModernTCN, ScatterAD, CNN-AE), ghép cặp giữa các bậc.
+- D2: AUROC theo từng chiến dịch hư hỏng, và giá trị nhỏ nhất.
+- D3: phép thử tách setup khoẻ: AUROC của setup test khoẻ 8 so với cửa sổ hiệu chuẩn (setup 6-7), cho từng bậc. Bậc nào tách được các setup khoẻ thì được đọc kèm lưu ý đó.
+- D4: tương quan Spearman của điểm với log năng lượng cửa sổ.
+- D5: đóng góp theo từng kênh và từng dải tần (độ thay đổi AUROC khi bỏ một kênh, bỏ một dải).
+
+## Chuyển sang CLMM-Net (một thay đổi, đặt tên trước khi chấm phần xác nhận)
+
+Sau D1-D5, tác giả đặt tên một thay đổi cho pipeline CLMM-Net miền thời gian xuất phát từ chẩn đoán (một bước tiền xử lý hoặc một kênh đầu vào mang thứ mà bậc tốt nhất mang). Thay đổi này được commit làm Bổ sung 1 của protocol, kèm định nghĩa chính xác, trước khi chấm phần xác nhận.
+
+Quy tắc chấp nhận, chốt tại đây: trên phần xác nhận, qua mười seed ghép cặp, CLMM-Net đã thay đổi phải hơn CLMM-Net gốc ít nhất 0,03 AUROC trung bình và 0,03 balanced accuracy trung bình, với AUROC cao hơn ở ít nhất 8 trên 10 seed. Nếu không thì không chấp nhận và kết quả được ghi vào NEGATIVE_RESULTS.md (EN và VI).
+
+## Báo cáo
+
+Báo tất cả các bậc, detector và phần dữ liệu, kể cả những kết quả không ủng hộ việc chuyển giao. Không bỏ cấu hình nào sau khi thấy kết quả. Z24 chỉ có năm kênh nên các kết luận về quan hệ không gian giữa nhiều cảm biến nằm ngoài phạm vi.

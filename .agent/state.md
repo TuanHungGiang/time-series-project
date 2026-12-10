@@ -139,3 +139,5 @@ Q1380 protocol (docs/protocol_heldout_stress.md, EN and VI) is pre-registered: h
 Q1380 Amendment 1 fixes confound controls (recording-identity test, fixed controls, worst-state reporting, paired T versus S inputs) before any run. No q1380 code yet.
 
 By author decision, S2, S3, energy-only, random and Relative Energy are removed from the q1370 and q1380 protocols; `--views` is off by default and the launchers omit Relative Energy.
+
+Q1390 protocol (docs/protocol_z24_diagnosis.md, EN and VI) is pre-registered: Z24 only, development and confirmation campaigns, rungs R0-R3, diagnostics D1-D5 and one named transfer to CLMM-Net with a fixed rule. The partition must be checked against eadp_split.py before code is written. No code or results yet.
