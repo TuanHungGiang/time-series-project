@@ -179,6 +179,8 @@ def run(cli):
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     from . import baselines_eadp as be
 
+    be.BATCH = cli.batch
+    be.MAX_EPOCHS, be.PATIENCE = cli.max_epochs, cli.patience
     for rung in cli.rungs:
         x = represent(rung, raw, meta, groups["fit"])
         print(f"{rung}: input {x.shape}", flush=True)
@@ -210,7 +212,8 @@ def run(cli):
     pd.DataFrame(rows).to_csv(cli.out / "d1_metrics.csv", index=False)
     pd.DataFrame(state_rows).to_csv(cli.out / "d2_auroc_by_state.csv", index=False)
     pd.DataFrame(diag_rows).to_csv(cli.out / "d3_d4_separation_energy.csv", index=False)
-    d5(cli, raw, meta, groups)
+    if not cli.skip_d5:
+        d5(cli, raw, meta, groups)
     summarize(cli.out)
 
 
@@ -285,6 +288,10 @@ def main():
     parser.add_argument("--models", nargs="+", default=list(("pca_spe", "lstm_ae", "tranad", "timesnet",
                                                               "moderntcn", "scatterad", "cnn_ae_1d")))
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
+    parser.add_argument("--batch", type=int, default=60)
+    parser.add_argument("--max-epochs", type=int, default=50)
+    parser.add_argument("--patience", type=int, default=10)
+    parser.add_argument("--skip-d5", action="store_true", help="leave D5 to another process")
     parser.add_argument("--confirm", action="store_true",
                         help="also score the confirmation part; use only after the transfer change is committed")
     parser.add_argument("--smoke-test", action="store_true")
