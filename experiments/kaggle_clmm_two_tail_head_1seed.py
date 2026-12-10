@@ -13,7 +13,7 @@ Z24 = Path("/kaggle/input/datasets/giangtunhng/z24-v2/kaggle_z24_split")
 HELL = Path("/kaggle/input/datasets/giangtuanhung/hell-bridge-dataset/data_100Hz.h5")
 OUT = WORK / "clmm_two_tail_head_seed20270905_e50_b60_p10"
 URL = "https://github.com/TuanHungGiang/time-series-project.git"
-COMMIT = "FILL_AFTER_PUSH"
+COMMIT = "f1e37bb4a138cf3503710d142aad0fea784512d8"
 REPO = WORK / f"tsp_two_tail_{COMMIT[:8]}"
 
 for path in (Z24 / "metadata/records_manifest.csv", HELL):
