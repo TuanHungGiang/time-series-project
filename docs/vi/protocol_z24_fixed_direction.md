@@ -24,7 +24,7 @@ Quy tắc đọc, chốt tại đây: AUROC kiểu cũ trên 0,5 mà AUROC hư�
 
 ## Giai đoạn B: cách chia không có dịch chuyển trạng thái (huấn luyện và chấm điểm mới)
 
-Với mỗi nhóm thu thập, 63 cửa sổ 1.024 mẫu của mỗi bản ghi huấn luyện khoẻ (65.530 mẫu) được dùng theo khối thời gian: cửa sổ 1-36 fit, 38-45 tham chiếu, 47-52 hiệu chuẩn, 54-63 test trong cùng trạng thái (cửa sổ 37, 46 và 53 bỏ làm khoảng đệm). Fit và tham chiếu được lấy đều xuống 8 cửa sổ mỗi tập, như trong runner chung (`Z24_WINDOWS = 8`). Bản ghi hư hỏng và bản ghi khoẻ khác trạng thái giữ nguyên. Bản ghi được chấm bằng trung vị theo cửa sổ như trước.
+Với mỗi nhóm thu thập, 63 cửa sổ 1.024 mẫu của mỗi bản ghi huấn luyện khoẻ (65.530 mẫu) được dùng theo khối thời gian: cửa sổ 1-36 fit, 38-45 tham chiếu, 47-52 hiệu chuẩn, 54-63 test trong cùng trạng thái (cửa sổ 37, 46 và 53 bỏ làm khoảng đệm). Fit và tham chiếu được lấy đều xuống 8 cửa sổ mỗi tập, như trong runner chung (`Z24_WINDOWS = 8`). Bản ghi hư hỏng và bản ghi khoẻ khác trạng thái giữ nguyên. Bản ghi được chấm bằng trung vị theo cửa sổ như trước. Hiệu chỉnh sau lần chạy Kaggle đầu tiên (dừng trước khi ra điểm nào): bản ghi huấn luyện trạng thái 08 của setup 4-9 có 64 cửa sổ (12 bản ghi còn lại có 63), nên chỉ dùng cửa sổ 1-63 của mỗi bản ghi và bỏ cửa sổ thứ 64; không có điểm hay nhãn nào dẫn tới quy tắc này.
 
 Các tập đánh giá:
 - H_within: các cửa sổ test cùng trạng thái (không dịch chuyển trạng thái; lạc quan vì cùng phiên, và nói rõ như vậy).

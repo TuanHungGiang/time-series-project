@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix q1410 Stage B runner: state-08 training records of Z24 setups 4-9 have 64 windows (12 of 24 records), which stopped the first Kaggle attempt before any score; windows 1-63 are used and the 64th dropped. Protocol (EN, VI) notes the correction.
+
 - Add `scripts/run_z24_within_state.py` (q1410 Stage B): Z24 with fixed upper-tail scores (no label-chosen sign), within-state time-block split of each healthy training record (fit 1-36, reference 38-45, calibration 47-52, within-state test 54-63), cross-state healthy records and damaged test records scored separately; metrics AUROC against H_within and H_cross, healthy-state separation, state-shift cost, Q90 alarm recall/FPR, per-damage-state AUROC, and the paired seed rule. Launcher `experiments/kaggle_z24_within_state.py` (pilot one seed 20270906). Local smoke tests (2 groups, 2 epochs, CLMM family and four baselines) run end to end; their numbers are meaningless. Not run on real Z24.
 
 - q1400 pilot result (seed 20270905, Kaggle): pilot rules failed on both bridges (HellBridge recall at FPR <= 5% drops by more than 0.05; Z24 AUROC 0.20-0.30 with fixed upper tail). Entry added to `NEGATIVE_RESULTS.md` (EN and VI); no confirmation run, no further selection. The earlier Z24 `clmm_paper` 0.696 equals 1 - 0.304, i.e. the label-flipped score.

@@ -37,8 +37,9 @@ WINDOWS = 63
 
 
 def split_record(windows):
-    if len(windows) != WINDOWS:
-        raise ValueError(f"Expected {WINDOWS} windows per record, found {len(windows)}")
+    if len(windows) not in (WINDOWS, WINDOWS + 1):
+        raise ValueError(f"Expected {WINDOWS} or {WINDOWS + 1} windows per record, found {len(windows)}")
+    windows = windows[:WINDOWS]  # state-08 records of setups 4-9 hold a 64th window; it is dropped, never scored
     return {name: windows[block] for name, block in BLOCKS.items()}
 
 
